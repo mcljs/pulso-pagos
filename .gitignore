@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.data/
+.env*
+.vercel/
+test-results/
+playwright-report/
+.DS_Store
+Pulso-fuentes.zip
+Pulso-demo.mp4
+
+/presentacion/
+Pulso-presentacion.html
+Postulacion-Pulso.txt
+
+/output/

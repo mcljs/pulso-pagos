@@ -1,0 +1,51 @@
+.sound .waveform {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 58px;
+  margin-top: 18px;
+}
+.sound .waveform i {
+  border-radius: 5px;
+  width: 1%;
+  background: var(--light);
+}
+.match {
+  background: #eef2eb;
+  text-align: center;
+  display: grid;
+  gap: 6px;
+  padding: 13px;
+  border-radius: 15px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.match strong {
+  font: 750 26px Manrope;
+  letter-spacing: 2px;
+  color: var(--dark);
+}
+.audioControl {
+  display: grid;
+  gap: 8px;
+}
+.credit .audioControl [role='status'] {
+  justify-content: center;
+}
+.sound .preview code {
+  overflow-wrap: anywhere;
+}
+.sound .identity {
+  min-width: 0;
+}
+.sound details .btn {
+  margin-top: 12px;
+}
+.valeLink.acoustic {
+  background: var(--dark);
+  color: white;
+  margin-bottom: 10px;
+}
+.valeLink.acoustic svg:first-child {
+  color: var(--light);
+}

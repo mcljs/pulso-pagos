@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="es-VE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#07291f">
+<title>Pulso · Pagos sin señal en Venezuela</title>
+<meta name="description" content="Conoce y prueba Pulso, una aplicación venezolana para autorizar compras sin internet por QR o sonido y procesarlas al volver la conexión.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="landing.css">
+<script defer src="landing.js"></script>
+</head>
+<body>
+<svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="pulse" viewBox="0 0 50 40"><path d="M2 21h10L19 5l10 30 7-14h12" stroke-width="5"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 8.5 15 12l-5 3.5z" fill="currentColor"/></symbol>
+<symbol id="offline" viewBox="0 0 24 24"><path d="M2 2l20 20M3 8a16 16 0 0 1 3-2m4-1a16 16 0 0 1 11 3M6 12a11 11 0 0 1 4-2m5 0 3 2m-9 4a5 5 0 0 1 6 0m-3 4h.01"/></symbol>
+<symbol id="wallet" viewBox="0 0 24 24"><path d="M20 9V7H5a2 2 0 0 1 0-4h13v4M3 5v14q0 2 2 2h15v-5"/><rect x="14" y="10" width="8" height="6" rx="1.5"/><path d="M17 13h.1"/></symbol>
+<symbol id="audio" viewBox="0 0 24 24"><path d="M2 10v4m4-8v12m4-16v20m4-15v10m4-13v16m4-10v4"/></symbol>
+<symbol id="bank" viewBox="0 0 24 24"><path d="m2 8 10-6 10 6v1H2ZM5 12v6m5-6v6m4-6v6m5-6v6M2 21h20"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+</svg>
+<main>
+<section class="hero" id="inicio">
+  <header class="frame">
+    <a class="wordmark" href="#inicio"><svg aria-hidden="true"><use href="#pulse"/></svg>Pulso</a>
+    <nav aria-label="Secciones"><a href="#proceso">Cómo funciona</a><a href="#sonido">Pago por sonido</a><a href="#preguntas">Preguntas</a></nav>
+    <button class="topbutton" data-demo>Simular compra</button>
+  </header>
+  <div class="stage frame">
+    <div class="intro">
+      <div class="origin"><span class="flag" aria-hidden="true"></span>Desarrollado en Venezuela</div>
+      <h1>Pagos sin<br><em>internet.</em></h1>
+      <p>Con Pulso, el cliente firma la compra y el comercio verifica la firma por QR o sonido. Cuando vuelve la señal, el banco de prueba procesa el pago.</p>
+      <div class="actions">
+        <button class="mainBtn" data-demo>Probar Pulso</button>
+        <button class="watch" data-video><svg aria-hidden="true"><use href="#play"/></svg>Ver video <span>1:29</span></button>
+      </div>
+      <div class="fine">Simulación bancaria · Sin dinero real</div>
+    </div>
+    <div class="art" aria-hidden="true">
+      <svg class="threads" viewBox="0 0 1100 720" preserveAspectRatio="none">
+        <defs><linearGradient id="glow"><stop stop-color="#3aaf79" stop-opacity="0"/><stop offset=".23" stop-color="#5bdf98"/><stop offset=".52" stop-color="#cdfe77"/><stop offset=".76" stop-color="#d1ff7a"/><stop offset="1" stop-color="#4bda96"/></linearGradient></defs>
+        <g id="lines" stroke="url(#glow)" fill="none"></g>
+      </svg>
+      <div class="device">
+        <div class="screen">
+          <div class="status">9:41 <i></i><span><svg><use href="#offline"/></svg><b></b></span></div>
+          <div class="phonehead"><strong><svg><use href="#pulse"/></svg>Pulso</strong><span>Sin conexión</span></div>
+          <div class="receipt">
+            <span class="tick"><svg><use href="#check"/></svg></span>
+            <strong>Pago firmado</strong><small>Café Ávila</small><b>Bs 125,00</b>
+            <div class="dash"></div>
+            <div><span>Medio</span><strong><svg><use href="#audio"/></svg> Sonido</strong></div>
+            <div><span>Estado</span><strong>Pendiente de abono</strong></div>
+          </div>
+          <div class="wave" id="wave"></div>
+          <span class="transmit">Señal emitida</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="proceso" class="frame block">
+  <div class="kicker">Cómo funciona</div>
+  <h2>Una compra en tres momentos.</h2>
+  <div class="steps">
+    <article><svg><use href="#wallet"/></svg><h3>Antes de perder señal</h3><p>El cliente reserva Bs 500 en el banco de prueba. Recibe un certificado válido por 24 horas que se guarda en su teléfono.</p></article>
+    <article><svg><use href="#audio"/></svg><h3>En la caja, sin internet</h3><p>El comercio cobra Bs 125. El cliente revisa el monto y firma. La caja verifica la firma por QR o sonido y guarda el cobro pendiente.</p></article>
+    <article><svg><use href="#bank"/></svg><h3>Al recuperar la conexión</h3><p>El primer equipo que se conecta presenta el pago. El simulador descuenta Bs 125 una sola vez y acredita Bs 123,75 al comercio tras la comisión de prueba.</p></article>
+  </div>
+</section>
+<section id="sonido">
+  <div class="frame block channels">
+    <div><div class="kicker">Pago por sonido</div>
+      <h2>Así suena<br>un cobro.</h2>
+      <p>¿La cámara no logra leer el QR? Acerca los teléfonos. El altavoz de la caja transmite el cobro en tonos y el micrófono del cliente lo recibe.</p>
+      <div class="listen">
+        <button class="mainBtn" id="listen"><svg aria-hidden="true"><use href="#audio"/></svg><span>Escuchar un cobro</span></button>
+        <span class="sampleWave" aria-hidden="true"></span>
+      </div>
+      <small id="sampleNote" role="status">Muestra de 4 segundos · Usa un volumen bajo.</small>
+      <audio src="cobro.mp3" preload="none"></audio>
+    </div>
+    <div class="work">
+      <h3>Lo que ve cada persona</h3>
+      <article><h4>El cliente revisa y firma</h4><p>El teléfono muestra el comercio, el monto y la referencia. Escuchar los tonos por sí solo no autoriza el pago.</p></article>
+      <article><h4>La caja verifica la firma</h4><p>El comercio recibe la respuesta por sonido o QR y comprueba que corresponde a esa compra. El abono queda pendiente.</p></article>
+      <article><h4>Un cobro, un solo abono</h4><p>Si ambos teléfonos envían el comprobante al volver la señal, el banco de prueba reconoce la referencia y procesa el pago una sola vez.</p></article>
+    </div>
+  </div>
+</section>
+<section class="frame block faq" id="preguntas">
+  <div><div class="kicker">Preguntas frecuentes</div><h2>Sobre Pulso.</h2></div>
+  <div>
+    <details open><summary>¿Se mueve dinero sin señal?</summary><p>La caja recibe una autorización firmada. El abono queda pendiente hasta que el banco procese la operación. Esta demostración usa un banco simulado y saldos de prueba.</p></details>
+    <details><summary>¿Qué funciona hoy?</summary><p>La aplicación incluye una billetera, intercambia cobros y firmas por QR o sonido y sincroniza los comprobantes con un simulador. También permite usar vales de una caja y preparar un Pago Móvil para más tarde.</p></details>
+    <details><summary>¿Hace falta descargar una app?</summary><p>Esta demo funciona en el navegador. La aplicación completa es una aplicación web progresiva (PWA). Se puede instalar desde el navegador y abrir sin internet tras prepararla con conexión.</p></details>
+    <details><summary>¿De dónde sale el saldo?</summary><p>La billetera utiliza saldo de un banco simulado. Los vales se registran por separado en cada comercio. Pulso no hace débitos automáticos en cuentas bancarias reales.</p></details>
+    <details><summary>¿Cómo se controla un cobro repetido?</summary><p>La firma vincula el monto, la caja y la referencia. El simulador procesa cada referencia una vez. Dos comercios aislados aún podrían recibir autorizaciones que excedan la reserva. El simulador detecta ese exceso al sincronizar y bloquea la billetera.</p></details>
+  </div>
+</section>
+</main>
+<footer><div class="frame"><a href="#inicio" class="wordmark"><svg aria-hidden="true"><use href="#pulse"/></svg>Pulso</a><span>Venezuela · PWA instalable</span><a href="Pulso.pdf" download>Descargar ficha en PDF</a><!--app--><a href="/" target="_blank" rel="noopener">Abrir la PWA completa</a><!--endapp--></div></footer>
+<dialog id="demo" aria-labelledby="dtitle">
+  <div class="sheet">
+    <div class="modalHead"><span class="wordmark"><svg aria-hidden="true"><use href="#pulse"/></svg>Pulso</span><button aria-label="Cerrar demo" data-close><svg><use href="#close"/></svg></button></div>
+    <div class="progress"><i></i><i></i><i></i><i></i></div>
+    <div aria-live="polite"><div class="kicker" id="phase"></div><h2 id="dtitle"></h2><p id="story"></p><dl id="amounts"></dl></div>
+    <button id="next" class="mainBtn"></button>
+    <small>Ensayo local con fondos de prueba. No requiere datos personales.</small>
+  </div>
+</dialog>
+<dialog id="film" aria-label="Video de Pulso">
+  <div class="modalHead"><b>Vales y Pago Móvil diferido</b><button aria-label="Cerrar video" data-close><svg><use href="#close"/></svg></button></div>
+  <video playsinline controls preload="none" src="demo.mp4" aria-label="Demostración de vales y cobros por sonido"></video>
+  <p>Prueba en Chrome con audio virtual y textos en pantalla. Incluye tonos audibles.</p>
+</dialog>
+</body>
+</html>
