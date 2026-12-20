@@ -1,13 +1,56 @@
 import type factory from 'ggwave'
+
 type Modem = Awaited<ReturnType<typeof factory>>
+
+const WORKLET_CODE = `
+class PulsoMic extends AudioWorkletProcessor {
+  constructor() {
+    super()
+    this.block = new Float32Array(1024)
+    this.offset = 0
+  }
+  process(inputs) {
+    const input = inputs[0]?.[0]
+    if (input) {
+      for (const value of input) {
+        this.block[this.offset++] = value
+        if (this.offset === this.block.length) {
+          this.port.postMessage(this.block, [this.block.buffer])
+          this.block = new Float32Array(1024)
+          this.offset = 0
+        }
+      }
+    }
+    return true
+  }
+}
+registerProcessor('pulso-mic', PulsoMic)
+`
+
+const WORKLET_DATA_URL = 'data:text/javascript;base64,' + btoa(WORKLET_CODE)
+
 let loading: Promise<Modem> | undefined
 function load() {
-  return (loading ??= import('ggwave').then(async ({ default: factory }) => {
-    const g = await factory({ print: () => {} })
-    g.disableLog()
-    return g
-  }))
+  return (loading ??= import('ggwave')
+    .then(async ({ default: factory }) => {
+      const g = await factory({ print: () => {} })
+      g.disableLog()
+      return g
+    })
+    .catch((err) => {
+      loading = undefined
+      throw err
+    }))
 }
+
+export function createAudioContext() {
+  try {
+    return new AudioContext({ sampleRate: 48000 })
+  } catch {
+    return new AudioContext()
+  }
+}
+
 function open(g: Modem, rate = 48000) {
   const p = g.getDefaultParameters()
   p.sampleFormatInp = p.sampleFormatOut = g.SampleFormat.GGWAVE_SAMPLE_FORMAT_F32
@@ -16,6 +59,68 @@ function open(g: Modem, rate = 48000) {
   if (id < 0) throw Error('No se pudo iniciar el audio.')
   return id
 }
+
+async function openMicStream() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new DOMException('Micrófono no disponible en este contexto.', 'SecurityError')
+  }
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: 1,
+      },
+    })
+  } catch (err) {
+    if (
+      err instanceof DOMException &&
+      (err.name === 'OverconstrainedError' || err.name === 'ConstraintNotSatisfiedError')
+    ) {
+      return await navigator.mediaDevices.getUserMedia({ audio: true })
+    }
+    throw err
+  }
+}
+
+async function loadWorklet(context: AudioContext) {
+  try {
+    await context.audioWorklet.addModule('/pulso-mic.js')
+  } catch {
+    await context.audioWorklet.addModule(WORKLET_DATA_URL)
+  }
+}
+
+export function describeAudioError(err: unknown): string {
+  if (!window.isSecureContext) {
+    return 'El navegador exige HTTPS o localhost para usar el micrófono.'
+  }
+  if (err instanceof DOMException) {
+    switch (err.name) {
+      case 'NotAllowedError':
+      case 'PermissionDeniedError':
+        return 'Permiso de micrófono bloqueado. Toca el ícono junto a la dirección web, permite el micrófono para Pulso y vuelve a intentar.'
+      case 'NotFoundError':
+      case 'DevicesNotFoundError':
+        return 'No se detectó ningún micrófono disponible en este dispositivo.'
+      case 'NotReadableError':
+      case 'TrackStartError':
+        return 'El micrófono está ocupado por otra aplicación o no responde. Cierra otras llamadas y vuelve a intentar.'
+      case 'SecurityError':
+        return 'El navegador bloqueó el acceso al micrófono por política de seguridad.'
+      default:
+        return `No se pudo iniciar el audio (${err.name}). Revisa el micrófono y vuelve a intentar.`
+    }
+  }
+  if (err instanceof TypeError) {
+    return 'No se pudo inicializar el motor de audio en este navegador. Recarga la página e intenta de nuevo.'
+  }
+  return err instanceof Error && err.message
+    ? err.message
+    : 'No se pudo completar la operación de audio.'
+}
+
 export async function encodeAudio(data: Uint8Array) {
   if (!data.length || data.length > 140) throw Error('Longitud de sonido inválida.')
   const g = await load(),
@@ -28,6 +133,7 @@ export async function encodeAudio(data: Uint8Array) {
     g.free(id)
   }
 }
+
 async function waveform(data: Uint8Array | Uint8Array[]) {
   if (!Array.isArray(data)) return encodeAudio(data)
   const frames = await Promise.all(data.map(encodeAudio))
@@ -40,6 +146,7 @@ async function waveform(data: Uint8Array | Uint8Array[]) {
   }
   return pcm
 }
+
 export async function playAudio(
   context: AudioContext,
   data: Uint8Array | Uint8Array[],
@@ -57,7 +164,11 @@ export async function playAudio(
     signal.addEventListener(
       'abort',
       () => {
-        player.stop()
+        try {
+          player.stop()
+        } catch {
+          // Ignore stop errors if playback already ended.
+        }
         resolve()
       },
       { once: true },
@@ -65,20 +176,14 @@ export async function playAudio(
     player.start(context.currentTime + 0.12)
   })
 }
+
 export async function microphone(
   context: AudioContext,
   signal: AbortSignal,
   onReady: () => void,
   collect?: (frame: Uint8Array) => Uint8Array | undefined,
 ) {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
-      channelCount: 1,
-    },
-  })
+  const stream = await openMicStream()
   const stop = () => stream.getTracks().forEach((track) => track.stop())
   if (signal.aborted) {
     stop()
@@ -87,7 +192,7 @@ export async function microphone(
   signal.addEventListener('abort', stop, { once: true })
   let node: AudioWorkletNode | undefined
   try {
-    const [g] = await Promise.all([load(), context.audioWorklet.addModule('/pulso-mic.js')])
+    const [g] = await Promise.all([load(), loadWorklet(context)])
     signal.throwIfAborted()
     const input = context.createMediaStreamSource(stream)
     node = new AudioWorkletNode(context, 'pulso-mic')

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AudioLines, Mic, Square } from 'lucide-react'
-import { playAudio, microphone } from './sound'
+import { createAudioContext, describeAudioError, playAudio, microphone } from './sound'
 type Props = { label: string; onActive?: (active: boolean) => void } & (
   | { diagnostic: true }
   | { data: Uint8Array | Uint8Array[] }
@@ -44,7 +44,7 @@ export function AudioControl(props: Props) {
       setError('Tiempo agotado. Acerca los equipos y vuelve a intentar.')
     }, 30000)
     try {
-      context = new AudioContext({ sampleRate: 48000 })
+      context = createAudioContext()
       const close = () => {
         void context?.close().catch(() => {})
       }
@@ -87,11 +87,7 @@ export function AudioControl(props: Props) {
     } catch (err) {
       if (!signal.aborted) {
         setStatus('')
-        setError(
-          err instanceof DOMException || err instanceof TypeError
-            ? 'Revisa los permisos de audio y abre Pulso por HTTPS o en localhost.'
-            : (err as Error).message,
-        )
+        setError(describeAudioError(err))
       }
     } finally {
       clearTimeout(timer)
