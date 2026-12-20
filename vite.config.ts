@@ -4,10 +4,12 @@ import { VitePWA } from 'vite-plugin-pwa'
 import vippo from './api/vippo.js'
 import bank from './api/bank.js'
 import mcp from './api/mcp.js'
+import bcv from './api/bcv.js'
 const connect = (server: ViteDevServer | PreviewServer) => {
   server.middlewares.use('/api/bank', bank)
   server.middlewares.use('/api/vippo', vippo)
   server.middlewares.use('/api/mcp', mcp)
+  server.middlewares.use('/api/bcv', bcv)
 }
 export default defineConfig({
   server: { fs: { deny: ['**/.data/**', '**/.env*', '**/.git/**', '**/*.pem', '**/*.crt'] } },

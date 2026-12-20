@@ -48,6 +48,7 @@ import { Vales } from './vales'
 import { Diagnostic } from './diagnostic'
 import { InstallBanner } from './install-pwa'
 import { McpHub } from './mcp-hub'
+import { formatUsdEquiv, useBcvRate } from './bcv'
 
 function useNow(stepMs = 30000) {
   const [now, setNow] = useState(() => Date.now())
@@ -177,11 +178,14 @@ function ReservationStatus({ active, now }: { active: boolean; now: number }) {
 }
 function BalanceCard({ now }: { now: number }) {
   const { current: w } = useWallet()
+  const bcv = useBcvRate()
   const [hide, setHide] = useState(false)
   const open = useOpen()
-  const active = !!w && balance(w) > 0
+  const bal = w ? balance(w) : 0
+  const active = bal > 0
   const EyeIcon = hide ? EyeOff : Eye
-  const [whole, fraction] = (w?.report ? bs(balance(w)) : 'Bs —').split(',')
+  const [whole, fraction] = (w?.report ? bs(bal) : 'Bs —').split(',')
+  const equiv = !hide && w?.report ? formatUsdEquiv(bal, bcv) : ''
   return (
     <>
       <section className="balance">
@@ -202,6 +206,11 @@ function BalanceCard({ now }: { now: number }) {
             </>
           )}
         </div>
+        {equiv && (
+          <div className="bcvEquiv">
+            {equiv} · 1 USD = Bs {bcv!.usd.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+        )}
         <ReservationStatus active={active} now={now} />
       </section>
       <div className="actions">

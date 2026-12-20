@@ -1,12 +1,27 @@
 import { useState } from 'react'
 import { Copy, MessageSquareText, ArrowRight } from 'lucide-react'
 import { draft } from '../packages/shared/sms.js'
+const BANK_CODES = [
+  ['0102', 'Banco de Venezuela (BDV)'],
+  ['0105', 'Mercantil Banco'],
+  ['0108', 'BBVA Provincial'],
+  ['0114', 'Bancaribe'],
+  ['0134', 'Banesco'],
+  ['0151', 'BFC Fondo Común'],
+  ['0163', 'Banco del Tesoro'],
+  ['0172', 'Bancamiga'],
+  ['0174', 'Banplus'],
+  ['0175', 'Banco Digital de los Trabajadores'],
+  ['0191', 'Banco Nacional de Crédito (BNC)'],
+]
+
 export function Sms() {
   const [sender, setSender] = useState('Banesco')
   const [preview, setPreview] = useState<{ to: string; text: string }>()
   const [notice, setNotice] = useState('')
   const [opened, setOpened] = useState(false)
   const merc = sender === 'Mercantil'
+  const bdv = sender === 'Banco de Venezuela'
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
   if (opened)
     return (
@@ -71,6 +86,7 @@ export function Sms() {
         Banco de origen
         <select value={sender} onChange={(e) => setSender(e.target.value)}>
           <option>Banesco</option>
+          <option>Banco de Venezuela</option>
           <option>Mercantil</option>
         </select>
       </label>
@@ -99,11 +115,19 @@ export function Sms() {
         Código del banco de destino
         <input
           name="bank"
+          list="ve-banks"
           inputMode="numeric"
           maxLength={4}
           required
           placeholder="Ej. 0102 para Banco de Venezuela"
         />
+        <datalist id="ve-banks">
+          {BANK_CODES.map(([code, name]) => (
+            <option key={code} value={code}>
+              {name}
+            </option>
+          ))}
+        </datalist>
       </label>
       <label>
         Teléfono del beneficiario
@@ -186,7 +210,13 @@ export function Sms() {
           {notice}
         </p>
       )}
-      {!merc && (
+      {bdv && (
+        <p className="fine">
+          PagomóvilBDV por SMS envía «PAGAR código teléfono cédula monto» al número corto 2661
+          desde tu línea afiliada al Banco de Venezuela.
+        </p>
+      )}
+      {!merc && !bdv && (
         <a
           className="textBtn"
           target="_blank"

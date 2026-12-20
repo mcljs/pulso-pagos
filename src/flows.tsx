@@ -5,6 +5,7 @@ import {
   Check,
   ChevronRight,
   CircleCheck,
+  Copy,
   LockKeyhole,
   ScanLine,
   ShieldCheck,
@@ -31,6 +32,7 @@ import {
   type Cert,
 } from '../packages/shared/protocol.js'
 import { bs, date, labels, money, time } from './format'
+import { formatUsdEquiv, useBcvRate } from './bcv'
 import { Reservation } from './reservation'
 import { Sms } from './sms'
 import { Present, ReadBank } from './bank-audio'
@@ -148,14 +150,85 @@ function Amount({ solo, open }: { solo: boolean; open: Open }) {
     </form>
   )
 }
+function ReceiptSettlement({ e }: { e: Entry }) {
+  const q = e.payment[1]
+  if (!e.settlement) return null
+  return (
+    <>
+      <Line label="Procesado">{date(e.settlement.at)}</Line>
+      {e.status === 'settled' && <Line label="Débito al comprador">{bs(q[4])}</Line>}
+      {e.settlement.credited > 0 && (
+        <>
+          <Line label="Comisión del comercio">{bs(e.settlement.fee)}</Line>
+          <Line label="Abono neto al comercio">{bs(e.settlement.credited)}</Line>
+        </>
+      )}
+    </>
+  )
+}
+
+function ReceiptStatusNote({ e }: { e: Entry }) {
+  if (e.status === 'pending') {
+    return (
+      <p>
+        El comercio aún no tiene un abono confirmado. Sincroniza antes del{' '}
+        {date(e.payment[2][5] + SETTLEMENT_GRACE)}.
+      </p>
+    )
+  }
+  if (e.status === 'review') {
+    return (
+      <p className="error">
+        El banco de prueba detectó un conflicto y el fondo no pudo cubrirlo. No hay abono confirmado.
+      </p>
+    )
+  }
+  if (e.status === 'covered') {
+    return (
+      <p className="hint">El fondo de prueba cubrió el abono. No se volvió a debitar al comprador.</p>
+    )
+  }
+  if (e.status === 'rejected') {
+    return (
+      <p className="error">
+        El banco de prueba rechazó este pago. Revisa el plazo de liquidación, el emisor y la
+        referencia del cobro.
+      </p>
+    )
+  }
+  return null
+}
+
 function Receipt({ entry }: { entry: Entry }) {
   const { current: w } = useWallet()
+  const bcv = useBcvRate()
+  const [copied, setCopied] = useState(false)
   const e =
     w!.entries.find(
       (row) => row.payment[1][1] === entry.payment[1][1] && row.direction === entry.direction,
     ) ?? entry
   const incoming = e.direction === 'in',
     q = e.payment[1]
+  const equiv = formatUsdEquiv(q[4], bcv)
+
+  async function copySummary() {
+    const lines = [
+      'Pulso · Comprobante criptográfico (ECDSA P-256)',
+      `Comercio: ${q[3]}`,
+      `Monto: ${bs(q[4])}${equiv ? ` (${equiv})` : ''}`,
+      `Referencia: ${q[1]}`,
+      `Estado: ${labels[e.status]}`,
+      `Fecha de firma: ${date(e.payment[3])}`,
+    ]
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'))
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1800)
+    } catch {
+      // Ignore clipboard failures in restricted contexts.
+    }
+  }
+
   return (
     <>
       {incoming && (e.status === 'settled' || e.status === 'covered') && (
@@ -164,7 +237,10 @@ function Receipt({ entry }: { entry: Entry }) {
         </div>
       )}
       <div className="sum">{bs(q[4])}</div>
-      <div className="center">{q[3]}</div>
+      <div className="center">
+        {q[3]}
+        {equiv ? ` · ${equiv}` : ''}
+      </div>
       {incoming ? (
         <p className="hint">
           <ShieldCheck />
@@ -174,40 +250,14 @@ function Receipt({ entry }: { entry: Entry }) {
         <Present data={e.payment} />
       )}
       <Line label="Banco de prueba">{labels[e.status]}</Line>
-      {e.settlement && (
-        <>
-          <Line label="Procesado">{date(e.settlement.at)}</Line>
-          {e.status === 'settled' && <Line label="Débito al comprador">{bs(q[4])}</Line>}
-          {e.settlement.credited > 0 && (
-            <>
-              <Line label="Comisión del comercio">{bs(e.settlement.fee)}</Line>
-              <Line label="Abono neto al comercio">{bs(e.settlement.credited)}</Line>
-            </>
-          )}
-        </>
-      )}
+      <ReceiptSettlement e={e} />
       <Line label="Fecha de firma">{date(e.payment[3])}</Line>
       <Line label="Referencia">{q[1]}</Line>
-      {e.status === 'pending' && (
-        <p>
-          El comercio aún no tiene un abono confirmado. Sincroniza antes del{' '}
-          {date(e.payment[2][5] + SETTLEMENT_GRACE)}.
-        </p>
-      )}
-      {e.status === 'review' && (
-        <p className="error">
-          El banco de prueba detectó un conflicto y el fondo no pudo cubrirlo. No hay abono confirmado.
-        </p>
-      )}
-      {e.status === 'covered' && (
-        <p className="hint">El fondo de prueba cubrió el abono. No se volvió a debitar al comprador.</p>
-      )}
-      {e.status === 'rejected' && (
-        <p className="error">
-          El banco de prueba rechazó este pago. Revisa el plazo de liquidación, el emisor y la
-          referencia del cobro.
-        </p>
-      )}
+      <button type="button" className="btn outline" onClick={() => void copySummary()}>
+        {copied ? <Check /> : <Copy />}
+        {copied ? 'Comprobante copiado' : 'Copiar resumen verificable'}
+      </button>
+      <ReceiptStatusNote e={e} />
     </>
   )
 }

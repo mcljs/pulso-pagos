@@ -212,10 +212,52 @@
 }
 @media (max-width: 780px) {
   .mcpGrid,
-  .mcpPresetGrid {
+  .mcpPresetGrid,
+  .mcpFormRow {
     grid-template-columns: 1fr;
   }
   .mcpSearch {
     flex-direction: column;
   }
+}
+.mcpForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mcpFormRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.mcpForm label {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dark);
+}
+.mcpForm input,
+.mcpForm textarea {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #d5ded4;
+  background: #fff;
+  font-weight: 400;
+}
+.mcpQrBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: #fbfcf9;
+}
+.mcpQrBox strong {
+  font-size: 14px;
+  color: var(--green);
+  text-align: center;
 }

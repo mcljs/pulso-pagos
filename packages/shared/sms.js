@@ -1,6 +1,8 @@
 // Pure local formatting. Never handle an OTP or send a payment here.
 export function draft({ sender, bank, phone, documentType, documentId, amount, owner, account }) {
-  if (!['Banesco', 'Mercantil'].includes(sender)) throw Error('Selecciona el banco de origen.')
+  if (!['Banco de Venezuela', 'Banesco', 'Mercantil'].includes(sender)) {
+    throw Error('Selecciona el banco de origen.')
+  }
   if (!/^0\d{3}$/.test(bank)) throw Error('Escribe los cuatro dígitos del banco de destino.')
   if (!/^04\d{9}$/.test(phone))
     throw Error('Revisa el teléfono de destino. Debe tener 11 dígitos y comenzar por 04.')
@@ -12,6 +14,11 @@ export function draft({ sender, bank, phone, documentType, documentId, amount, o
   const value = Number(unit)
   const decimal = fraction.padEnd(2, '0')
   if (value === 0 && decimal === '00') throw Error('El monto debe ser positivo.')
+  if (sender === 'Banco de Venezuela')
+    return {
+      to: '2661',
+      text: ['PAGAR', bank, phone, documentId, value + ',' + decimal].join(' '),
+    }
   if (sender === 'Banesco')
     return {
       to: '2846',

@@ -1,8 +1,10 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+
 // Catálogo de bancos venezolanos (códigos SUDEBAN) y directorio de Llaves Pulso
 // inspirado en llaves interoperables tipo Bre-B, con enmascaramiento de titular y portabilidad.
 
 export const VENEZUELAN_BANKS = [
-  { code: '0102', name: 'Banco de Venezuela', short: 'BDV', sms: null },
+  { code: '0102', name: 'Banco de Venezuela', short: 'BDV', sms: '2661' },
   { code: '0104', name: 'Venezolano de Crédito', short: 'BVC', sms: null },
   { code: '0105', name: 'Mercantil Banco', short: 'Mercantil', sms: '24024' },
   { code: '0108', name: 'BBVA Provincial', short: 'Provincial', sms: null },
@@ -125,7 +127,38 @@ const initialEntries = [
   },
 ]
 
-const directory = new Map(initialEntries.map((entry) => [entry.key, { ...entry }]))
+const DIRECTORY_FILE = '.data/directory.json'
+const persistLocally = () => !process.env.VERCEL && process.env.PULSO_TEST !== '1' && !process.env.NODE_TEST_CONTEXT
+
+function loadDirectory() {
+  const map = new Map(initialEntries.map((entry) => [entry.key, { ...entry }]))
+  if (persistLocally() && existsSync(DIRECTORY_FILE)) {
+    try {
+      const saved = JSON.parse(readFileSync(DIRECTORY_FILE, 'utf8'))
+      if (Array.isArray(saved)) {
+        for (const item of saved) {
+          if (item?.key && item?.bankCode) map.set(item.key, item)
+        }
+      }
+    } catch {
+      // Ignore corrupt local cache and fall back to seed entries.
+    }
+  }
+  return map
+}
+
+function saveDirectory(map) {
+  if (!persistLocally()) return
+  try {
+    mkdirSync('.data', { recursive: true })
+    writeFileSync(DIRECTORY_FILE + '.next', JSON.stringify([...map.values()], null, 2), { mode: 0o600 })
+    renameSync(DIRECTORY_FILE + '.next', DIRECTORY_FILE)
+  } catch {
+    // Ignore read-only filesystem errors.
+  }
+}
+
+const directory = loadDirectory()
 
 export function publicView(entry, { includeRouting = false } = {}) {
   const bank = findBank(entry.bankCode)
@@ -210,6 +243,7 @@ export function registerOrPortKey({ key: rawKey, holder, bankCode, phone, docume
     updatedAt: new Date().toISOString(),
   }
   directory.set(key, entry)
+  saveDirectory(directory)
   return {
     action: prev ? (ported ? 'ported' : 'updated') : 'registered',
     previousBankCode: prev?.bankCode ?? null,

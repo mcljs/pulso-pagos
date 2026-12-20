@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { handleMcpRequest, MCP_PROTOCOL_VERSION } from '../server/mcp-core.js'
+import { getBcvRates } from '../server/bcv.js'
+import { draft } from '../packages/shared/sms.js'
 import { issue, keypair, pay, publicId, request, uid } from '../packages/shared/protocol.js'
 
 const rpc = (method, params, id = 1) =>
@@ -22,10 +24,10 @@ test('MCP initialize, ping, tools, resources y prompts cumplen JSON-RPC 2.0', as
   assert.deepEqual(ping.result, {})
 
   const tools = await rpc('tools/list')
-  assert.equal(tools.result.tools.length, 10)
+  assert.equal(tools.result.tools.length, 11)
 
   const resources = await rpc('resources/list')
-  assert.equal(resources.result.resources.length, 4)
+  assert.equal(resources.result.resources.length, 5)
 
   const spec = await rpc('resources/read', { uri: 'pulso://protocol/spec' })
   assert.equal(spec.result.contents[0].mimeType, 'application/json')
@@ -115,7 +117,25 @@ test('MCP crea cobro C1 y verifica recibo P1 real (aceptando válido y rechazand
   assert.equal(replay.result.structuredContent.valid, false)
 })
 
-test('MCP prepara SMS Banesco desde Llave Pulso, calcula riesgo y simula doble gasto', async () => {
+test('MCP prepara SMS BDV 2661 y Banesco 2846 desde Llave Pulso, calcula riesgo y simula doble gasto', async () => {
+  const bdvSms = await rpc('tools/call', {
+    name: 'pulso_prepare_sms_draft',
+    arguments: { sender: 'Banco de Venezuela', recipientKey: '@cafeavila', amount: '125,00' },
+  })
+  assert.equal(bdvSms.result.isError, false)
+  assert.equal(bdvSms.result.structuredContent.to, '2661')
+  assert.equal(bdvSms.result.structuredContent.text, 'PAGAR 0102 04141234567 401234567 125,00')
+
+  const directBdv = draft({
+    sender: 'Banco de Venezuela',
+    bank: '0105',
+    phone: '04141234567',
+    documentType: 'V',
+    documentId: '12345678',
+    amount: '150.00',
+  })
+  assert.deepEqual(directBdv, { to: '2661', text: 'PAGAR 0105 04141234567 12345678 150,00' })
+
   const sms = await rpc('tools/call', {
     name: 'pulso_prepare_sms_draft',
     arguments: { sender: 'Banesco', recipientKey: '@cafeavila', amount: '125,00' },
@@ -124,6 +144,17 @@ test('MCP prepara SMS Banesco desde Llave Pulso, calcula riesgo y simula doble g
   assert.equal(sms.result.structuredContent.to, '2846')
   assert.equal(sms.result.structuredContent.text, '0102 04141234567 J 401234567 125,00')
   assert.equal(sms.result.structuredContent.humanApprovalRequired, true)
+
+  const rates = await getBcvRates(async (url) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      promedio: url.includes('euros') ? 1000.5 : 940.77,
+      fechaActualizacion: '2026-12-18T00:00:00-04:00',
+    }),
+  }))
+  assert.equal(rates.usd, 940.77)
+  assert.equal(rates.eur, 1000.5)
 
   const riskStd = await rpc('tools/call', {
     name: 'pulso_calculate_risk_limit',

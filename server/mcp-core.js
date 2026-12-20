@@ -19,6 +19,7 @@ import {
   resolveKeyRouting,
 } from './directory.js'
 import { probe as probeVippo } from '../api/vippo.js'
+import { getBcvRates } from './bcv.js'
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26'
 
@@ -65,7 +66,10 @@ const PROTOCOL_SPEC = {
       id: 'audio',
       description: 'Transmisión acústica ggwave (48 kHz) con cifrado ECDH P-256 + AES-GCM para cobros diferidos',
     },
-    { id: 'sms', description: 'Borradores oficiales Pago Móvil SMS (Banesco 2846 / Mercantil 24024)' },
+    {
+      id: 'sms',
+      description: 'Borradores oficiales Pago Móvil SMS (BDV 2661 / Banesco 2846 / Mercantil 24024)',
+    },
   ],
   messages: {
     C1: ['C1', 'nonce(16)', 'merchantId(16)', 'merchantName(1..30)', 'amountCents(int)', 'issuedAtMs'],
@@ -231,11 +235,15 @@ export const TOOLS = [
     name: 'pulso_prepare_sms_draft',
     title: 'Preparar borrador de Pago Móvil por SMS',
     description:
-      'Construye el texto oficial de Pago Móvil por SMS para Banesco (2846) o Mercantil (24024), sin manejar OTP ni ejecutar el envío. Puede resolver el destino automáticamente desde una Llave Pulso.',
+      'Construye el texto oficial de Pago Móvil por SMS para Banco de Venezuela (2661), Banesco (2846) o Mercantil (24024), sin manejar OTP ni ejecutar el envío. Puede resolver el destino automáticamente desde una Llave Pulso.',
     inputSchema: {
       type: 'object',
       properties: {
-        sender: { type: 'string', enum: ['Banesco', 'Mercantil'], description: 'Banco emisor del cliente' },
+        sender: {
+          type: 'string',
+          enum: ['Banco de Venezuela', 'Banesco', 'Mercantil'],
+          description: 'Banco emisor del cliente',
+        },
         recipientKey: {
           type: 'string',
           description: 'Llave Pulso destino (ej. @cafeavila). Si se indica, completa banco, teléfono y documento automáticamente.',
@@ -244,7 +252,7 @@ export const TOOLS = [
         phone: { type: 'string', description: 'Teléfono destino (11 dígitos iniciando en 04)' },
         documentType: { type: 'string', enum: ['V', 'E', 'J'], description: 'Tipo de documento destino' },
         documentId: { type: 'string', description: 'Número de documento destino' },
-        amount: { type: 'string', description: 'Monto en Bs (ej. 125,50 para Banesco o 125 para Mercantil)' },
+        amount: { type: 'string', description: 'Monto en Bs (ej. 125,50 para BDV/Banesco o 125 para Mercantil)' },
         owner: { type: 'string', description: 'Solo Mercantil: cédula del pagador con letra (ej. V12345678)' },
         account: {
           type: 'string',
@@ -256,6 +264,25 @@ export const TOOLS = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'pulso_bcv_rate',
+    title: 'Consultar tasa oficial BCV (USD/EUR) y convertir montos',
+    description:
+      'Consulta en vivo la tasa oficial del Banco Central de Venezuela (USD y EUR) y convierte opcionalmente un monto en USD, EUR o VES para preparar cobros exactos.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        amount: { type: 'number', exclusiveMinimum: 0, description: 'Monto opcional a convertir' },
+        currency: {
+          type: 'string',
+          enum: ['USD', 'EUR', 'VES'],
+          description: 'Moneda de entrada si indicas amount (por defecto USD)',
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
   {
     name: 'pulso_calculate_risk_limit',
@@ -334,6 +361,12 @@ export const RESOURCES = [
     uri: 'pulso://security/zero-trust',
     name: 'Política Zero-Trust y Cumplimiento Venezuela',
     description: 'Controles de seguridad para agentes IA y alineación con BCV y SUDEBAN Res. 001-21.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'pulso://rates/bcv',
+    name: 'Tasa oficial BCV (USD y EUR)',
+    description: 'Tipo de cambio oficial del Banco Central de Venezuela actualizado en tiempo real.',
     mimeType: 'application/json',
   },
 ]
@@ -550,6 +583,38 @@ async function executeTool(name, args = {}) {
       return toolOk(`Borrador SMS listo para ${args.sender} (número corto ${sms.to}).`, data)
     }
 
+    case 'pulso_bcv_rate': {
+      const rates = await getBcvRates()
+      let conversion = null
+      if (args.amount !== undefined) {
+        const amt = Number(args.amount)
+        if (!Number.isFinite(amt) || amt <= 0) return toolErr('Indica un monto positivo para convertir.')
+        const currency = String(args.currency ?? 'USD').toUpperCase()
+        if (currency === 'USD') {
+          const ves = Math.round(amt * rates.usd * 100) / 100
+          conversion = { from: `${amt} USD`, toVes: ves, formattedVes: formatBs(Math.round(ves * 100)) }
+        } else if (currency === 'EUR') {
+          if (!rates.eur) return toolErr('Tasa EUR no disponible en este momento.')
+          const ves = Math.round(amt * rates.eur * 100) / 100
+          conversion = { from: `${amt} EUR`, toVes: ves, formattedVes: formatBs(Math.round(ves * 100)) }
+        } else if (currency === 'VES') {
+          const usd = Math.round((amt / rates.usd) * 100) / 100
+          const eur = rates.eur ? Math.round((amt / rates.eur) * 100) / 100 : null
+          conversion = { from: formatBs(Math.round(amt * 100)), toUsd: usd, toEur: eur }
+        } else {
+          return toolErr('Moneda no soportada. Usa USD, EUR o VES.')
+        }
+      }
+      const data = { ...rates, ...(conversion ? { conversion } : {}) }
+      const note = conversion
+        ? ` Conversión: ${conversion.from} → ${conversion.formattedVes ?? `$${conversion.toUsd} USD`}.`
+        : ''
+      return toolOk(
+        `Tasa oficial BCV: 1 USD = Bs ${rates.usd.toFixed(2)}${rates.eur ? ` · 1 EUR = Bs ${rates.eur.toFixed(2)}` : ''}.${note}`,
+        data,
+      )
+    }
+
     case 'pulso_calculate_risk_limit': {
       const count = Number(args.settledCount ?? 0)
       if (!Number.isSafeInteger(count) || count < 0) {
@@ -605,7 +670,19 @@ async function executeTool(name, args = {}) {
   }
 }
 
-function readResource(uri) {
+async function readResource(uri) {
+  if (uri === 'pulso://rates/bcv') {
+    const rates = await getBcvRates()
+    return {
+      contents: [
+        {
+          uri,
+          mimeType: 'application/json',
+          text: JSON.stringify(rates, null, 2),
+        },
+      ],
+    }
+  }
   const map = {
     'pulso://banks/venezuela': { count: VENEZUELAN_BANKS.length, banks: VENEZUELAN_BANKS },
     'pulso://directory/keys': { count: listKeys().length, keys: listKeys() },
@@ -737,7 +814,7 @@ export async function handleMcpRequest(message) {
         if (typeof uri !== 'string') {
           throw Object.assign(new Error('Falta el parámetro "uri" del recurso.'), { code: -32602 })
         }
-        result = readResource(uri)
+        result = await readResource(uri)
         break
       }
 

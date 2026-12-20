@@ -1354,6 +1354,13 @@ label select {
 .footerLink:hover {
   text-decoration: underline;
 }
+.bcvEquiv {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #cfe8dc;
+  letter-spacing: 0.01em;
+}
 @media (max-width: 640px) {
   .installBanner {
     flex-direction: column;

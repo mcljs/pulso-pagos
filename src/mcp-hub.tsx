@@ -11,6 +11,8 @@ import {
   Terminal,
   Wrench,
 } from 'lucide-react'
+import { Code } from './qr'
+import { RegisterKeyCard, VerifyReceiptCard } from './mcp-forms'
 import './mcp-hub.css'
 
 interface McpTool {
@@ -69,8 +71,20 @@ const PRESETS: Preset[] = [
     args: { merchantKey: '@cafeavila', merchantName: 'Café Ávila', amountBs: 125 },
   },
   {
-    title: 'Borrador SMS Banesco',
-    subtitle: 'Resuelve @cafeavila → SMS al 2846 sin OTP',
+    title: 'Tasa oficial BCV (USD/EUR)',
+    subtitle: 'Tipo de cambio oficial en vivo y conversión $10 → Bs',
+    tool: 'pulso_bcv_rate',
+    args: { amount: 10, currency: 'USD' },
+  },
+  {
+    title: 'SMS BDV 2661 desde @cafeavila',
+    subtitle: 'Resuelve llave → borrador PagomóvilBDV sin OTP',
+    tool: 'pulso_prepare_sms_draft',
+    args: { sender: 'Banco de Venezuela', recipientKey: '@cafeavila', amount: '125,00' },
+  },
+  {
+    title: 'SMS Banesco 2846 (@cafeavila)',
+    subtitle: 'Resuelve llave → SMS al 2846 sin OTP',
     tool: 'pulso_prepare_sms_draft',
     args: { sender: 'Banesco', recipientKey: '@cafeavila', amount: '125,00' },
   },
@@ -250,10 +264,10 @@ function CatalogCard({ catalog }: { catalog: CatalogState | null }) {
       </h2>
       <div className="mcpTabs">
         <button aria-pressed={tab === 'tools'} onClick={() => setTab('tools')}>
-          Tools ({catalog?.tools.length ?? 10})
+          Tools ({catalog?.tools.length ?? 11})
         </button>
         <button aria-pressed={tab === 'resources'} onClick={() => setTab('resources')}>
-          Resources ({catalog?.resources.length ?? 4})
+          Resources ({catalog?.resources.length ?? 5})
         </button>
         <button aria-pressed={tab === 'prompts'} onClick={() => setTab('prompts')}>
           Prompts ({catalog?.prompts.length ?? 3})
@@ -298,6 +312,7 @@ export function McpHub() {
     ms: number
     request: unknown
     response: unknown
+    charge?: unknown
   } | null>(null)
 
   const error = callError || loadError
@@ -307,7 +322,11 @@ export function McpHub() {
     setCallError('')
     try {
       const res = await rpcCall('tools/call', { name: tool, arguments: args })
-      setOutput({ label, ms: res.ms, request: res.payload, response: res.response })
+      const charge =
+        tool === 'pulso_create_charge_intent'
+          ? res.response?.result?.structuredContent?.charge
+          : undefined
+      setOutput({ label, ms: res.ms, request: res.payload, response: res.response, charge })
     } catch {
       setCallError('No se pudo contactar /api/mcp. Revisa tu conexión e intenta de nuevo.')
     } finally {
@@ -403,15 +422,28 @@ export function McpHub() {
         </div>
 
         {output && (
-          <div className="mcpConsole" role="status">
-            <div className="mcpConsoleHead">
-              <span>JSON-RPC 2.0 · {output.label}</span>
-              <span>{output.ms} ms</span>
+          <>
+            {output.charge && (
+              <div className="mcpQrBox">
+                <strong>QR real generado por MCP (escanéalo con la app Pulso)</strong>
+                <Code data={output.charge} />
+              </div>
+            )}
+            <div className="mcpConsole" role="status">
+              <div className="mcpConsoleHead">
+                <span>JSON-RPC 2.0 · {output.label}</span>
+                <span>{output.ms} ms</span>
+              </div>
+              <pre>{JSON.stringify({ request: output.request, response: output.response }, null, 2)}</pre>
             </div>
-            <pre>{JSON.stringify({ request: output.request, response: output.response }, null, 2)}</pre>
-          </div>
+          </>
         )}
       </section>
+
+      <div className="mcpGrid">
+        <RegisterKeyCard busy={busy} onRun={runTool} />
+        <VerifyReceiptCard busy={busy} onRun={runTool} />
+      </div>
 
       <div className="mcpGrid">
         <ConfigCard endpoint={endpoint} />
