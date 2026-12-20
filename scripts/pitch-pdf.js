@@ -32,7 +32,7 @@ try {
     .channels .evidence b{display:block;font:800 30px Manrope;letter-spacing:-.04em}
   `,
   })
-  const url = 'https://pulso-pagos-ve.mcljs.chatgpt.site/'
+  const url = 'https://pulso-pagos.vercel.app/'
   const qr = await QRCode.toDataURL(url, { width: 360, margin: 4 })
   await page.evaluate(
     async ({ url, qr }) => {

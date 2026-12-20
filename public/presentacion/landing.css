@@ -131,7 +131,8 @@ footer a:hover {
   color: var(--accent);
 }
 .topbutton,
-.mainBtn {
+.mainBtn,
+.ghostBtn {
   padding: 0 28px;
   min-height: 56px;
   border-radius: 100px;
@@ -141,13 +142,26 @@ footer a:hover {
   font-weight: 750;
   transition:
     background 0.2s,
-    color 0.2s;
+    color 0.2s,
+    border-color 0.2s;
+}
+.topbutton,
+.ghostBtn {
+  border: 1px solid #bad6c58c;
 }
 .topbutton {
   min-height: 44px;
   font-size: 0.95rem;
-  border: 1px solid #bad6c58c;
   padding: 0 23px;
+}
+.ghostBtn {
+  padding: 0 24px;
+  color: #f0faf4;
+}
+.ghostBtn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: #ffffff10;
 }
 .topbutton:hover,
 .mainBtn {
@@ -218,7 +232,8 @@ p {
   line-height: 1.5;
 }
 .actions {
-  gap: 30px;
+  gap: 14px 18px;
+  flex-wrap: wrap;
   margin: 34px 0 15px;
 }
 .watch {
@@ -786,7 +801,8 @@ video {
   .actions {
     margin-top: 25px;
   }
-  .mainBtn {
+  .mainBtn,
+  .ghostBtn {
     min-height: 50px;
   }
 }
@@ -806,6 +822,7 @@ video {
     flex-wrap: wrap;
   }
   .mainBtn,
+  .ghostBtn,
   .watch {
     font-size: 0.94rem;
   }
@@ -815,7 +832,8 @@ video {
   .watch span {
     display: none;
   }
-  .mainBtn {
+  .mainBtn,
+  .ghostBtn {
     padding: 0 20px;
   }
   .intro {

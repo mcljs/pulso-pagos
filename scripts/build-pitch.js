@@ -28,13 +28,15 @@ for (const [from, to] of [
 ])
   copyFileSync(from, path + to)
 if (process.argv.includes('--refresh-video')) copyFileSync('Pulso-demo.mp4', path + 'demo.mp4')
+const appUrl = 'https://pulso-pagos.vercel.app/'
+const withExternalApp = (markup) =>
+  markup.replaceAll('href="/" data-app', `href="${appUrl}" target="_blank" rel="noopener" data-app`)
 const source = readFileSync(path + 'index.html', 'utf8')
 const asset = (file, mime) => 'data:' + mime + ';base64,' + readFileSync(path + file).toString('base64')
 const css = readFileSync(path + 'landing.css', 'utf8').replace(/(dm|manrope)\.woff2/g, (file) =>
   asset(file, 'font/woff2'),
 )
-const html = source
-  .replace(/<!--app-->.*?<!--endapp-->/, '')
+const html = withExternalApp(source)
   .replace('href="Pulso.pdf"', 'href="' + asset('Pulso.pdf', 'application/pdf') + '"')
   .replace('href="icon.svg"', 'href="' + asset('icon.svg', 'image/svg+xml') + '"')
   .replace('<link rel="stylesheet" href="landing.css">', () => '<style>' + css + '</style>')
@@ -62,5 +64,5 @@ if (process.argv.includes('--sites')) {
     'Pulso.pdf',
   ])
     copyFileSync(path + f, dest + f)
-  writeFileSync(dest + 'index.html', source.replace(/<!--app-->.*?<!--endapp-->/, ''))
+  writeFileSync(dest + 'index.html', withExternalApp(source))
 }
