@@ -19,6 +19,7 @@ import {
   ChevronRight,
   CircleHelp,
   Clock3,
+  Cpu,
   Eye,
   EyeOff,
   FlaskConical,
@@ -46,6 +47,7 @@ import { AudioMoney } from './audio-money'
 import { Vales } from './vales'
 import { Diagnostic } from './diagnostic'
 import { InstallBanner } from './install-pwa'
+import { McpHub } from './mcp-hub'
 
 function useNow(stepMs = 30000) {
   const [now, setNow] = useState(() => Date.now())
@@ -406,6 +408,9 @@ function Home() {
       <Link className="valeLink" to="/vales">
         <QrCode /> Pagar sin señal · Vale prepago <ArrowRight />
       </Link>
+      <Link className="valeLink" to="/mcp">
+        <Cpu /> Pulso MCP · Llaves e IA bancaria <ArrowRight />
+      </Link>
       <div className="grid">
         <div>
           <BalanceCard now={now} />
@@ -533,7 +538,10 @@ function Bank() {
 }
 function App() {
   const credit = useRouterState({
-    select: (s) => s.location.pathname.startsWith('/vales') || s.location.pathname === '/sonido',
+    select: (s) =>
+      s.location.pathname.startsWith('/vales') ||
+      s.location.pathname === '/sonido' ||
+      s.location.pathname === '/mcp',
   })
   if (credit)
     return (
@@ -601,6 +609,7 @@ const root = createRootRoute({ component: App })
 const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/', component: Home }),
   createRoute({ getParentRoute: () => root, path: '/sonido', component: AudioMoney }),
+  createRoute({ getParentRoute: () => root, path: '/mcp', component: McpHub }),
   createRoute({ getParentRoute: () => root, path: '/vales', component: Vales }),
   createRoute({ getParentRoute: () => root, path: '/vales/bancos', component: BankLink }),
   createRoute({ getParentRoute: () => root, path: '/actividad', component: Activity }),

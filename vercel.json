@@ -2,7 +2,10 @@
   "framework": "vite",
   "outputDirectory": "dist",
   "rewrites": [{ "source": "/prueba", "destination": "/index.html" }],
-  "functions": { "api/bank.js": { "includeFiles": ".data/deploy-key.json" } },
+  "functions": {
+    "api/bank.js": { "includeFiles": ".data/deploy-key.json" },
+    "api/mcp.js": { "includeFiles": ".data/deploy-key.json" }
+  },
   "headers": [
     { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
     {

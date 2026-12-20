@@ -8,6 +8,7 @@
   },
   "scripts": {
     "pitch": "node scripts/build-pitch.js",
+    "mcp": "node mcp/server.js",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
