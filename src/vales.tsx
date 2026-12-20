@@ -1,62 +1,28 @@
 import { useEffect, useState, useRef, type ReactNode } from 'react'
-import {
-  ArrowLeft,
-  Landmark,
-  CheckCheck,
-  QrCode,
-  ScanLine,
-  Store,
-  Wallet,
-  ArrowRight,
-  ShieldCheck,
-  WifiOff,
-} from 'lucide-react'
+import { ArrowLeft, ArrowRight, ScanLine, WifiOff } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Scanner, Code } from './qr'
-import { AudioControl } from './audio-control'
-import { soundNote, soundApproval } from './sound-vale'
 import { ValeScanner } from './vale-scanner'
-import { bs, date, money } from './format'
+import { bs, money } from './format'
 import * as v from './credit'
 import { useWallet } from './wallet'
 import { Rehearsal } from './rehearsal'
+import {
+  Balance,
+  ModeTag,
+  ValesApproveView,
+  ValesClient,
+  ValesHome,
+  ValesOrderView,
+  ValesReceiptView,
+  ValesShop,
+  ValesSignedView,
+  type ActionFn,
+  type Screen,
+} from './vales-views'
 import './vales.css'
 
-type Screen =
-  | {
-      step:
-        | 'home'
-        | 'client'
-        | 'shop'
-        | 'card'
-        | 'readBalance'
-        | 'readOrder'
-        | 'readCard'
-        | 'demo'
-        | 'qr'
-        | 'collect'
-        | 'signed'
-    }
-  | { step: 'deposit'; buyer: string }
-  | { step: 'invoice' | 'approve' | 'receipt' | 'saved'; note: v.Note }
-
-export function ModeTag({ mode }: { mode: v.Mode }) {
-  return (
-    <span className={'mode ' + mode}>
-      {mode === 'ensayo' ? 'Ensayo · Sin dinero' : 'Anticipo registrado'}
-    </span>
-  )
-}
-function Balance({ note }: { note: v.Note }) {
-  return (
-    <div className="creditBalance">
-      <ModeTag mode={note.mode} />
-      <h3>{note.name}</h3>
-      <strong>{bs(note.balance)}</strong>
-      <span>Saldo del vale · Caja {v.shortId(note.shop)}</span>
-    </div>
-  )
-}
+export { ModeTag }
 
 function AmountForm({
   onSubmit,
@@ -221,6 +187,14 @@ function AmountForm({
     </form>
   )
 }
+
+function backStep(step: Screen['step']): 'qr' | 'home' | 'shop' | 'client' {
+  if (step === 'collect') return 'qr'
+  if (['shop', 'client', 'demo'].includes(step)) return 'home'
+  if (['readCard', 'deposit', 'invoice', 'qr', 'receipt'].includes(step)) return 'shop'
+  return 'client'
+}
+
 export function Vales() {
   const { installed, online } = useWallet()
   const [book, setBook] = useState<v.Book>()
@@ -228,6 +202,7 @@ export function Vales() {
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const [screen, setScreen] = useState<Screen>({ step: 'home' })
+
   useEffect(() => {
     const refresh = () =>
       void v
@@ -238,11 +213,13 @@ export function Vales() {
     window.addEventListener('focus', refresh)
     return () => window.removeEventListener('focus', refresh)
   }, [])
+
   const go = (next: Screen) => {
     setError('')
     setScreen(next)
     window.scrollTo(0, 0)
   }
+
   const run = async (fn: () => Promise<void>) => {
     if (lock.current) return
     lock.current = true
@@ -257,11 +234,13 @@ export function Vales() {
       setBusy(false)
     }
   }
+
   const write = async (change: (b: v.Book) => void, next: Screen) => {
     setBook(await v.commit(change))
     go(next)
   }
-  const action = (title: string, next: Screen, icon: ReactNode = <ArrowRight />, primary = true) => (
+
+  const action: ActionFn = (title, next, icon = <ArrowRight />, primary = true) => (
     <button
       className={primary ? 'btn primary' : 'btn outline'}
       disabled={busy}
@@ -271,113 +250,17 @@ export function Vales() {
       {title}
     </button>
   )
-  function content(b: v.Book): ReactNode {
-    const { order, pending } = b
-    const { step } = screen
-    const accounts = v.latest(b.sales.map((r) => r.note))
-    const menu = (role: 'shop' | 'client') =>
-      action(
-        role === 'shop' ? 'Volver a la caja' : 'Volver a mis vales',
-        { step: role },
-        <ArrowLeft />,
-        false,
-      )
-    switch (step) {
+
+  function renderStep(b: v.Book): ReactNode {
+    switch (screen.step) {
       case 'home':
-        return (
-          <>
-            <div className="creditHero">
-              <span>
-                <WifiOff /> Vale prepago
-              </span>
-              <h1>Paga sin señal</h1>
-              <p>
-                Deja un anticipo en tu comercio. Después, paga con ese saldo aunque los dos teléfonos
-                estén en modo avión.
-              </p>
-            </div>
-            <section className="panel creditBody">
-              {action('Soy cliente', { step: 'client' }, <Wallet />)}
-              {action('Soy comercio', { step: 'shop' }, <Store />, false)}
-              <Link className="btn outline" to="/vales/bancos">
-                <Landmark />
-                Pago Móvil y prueba bancaria
-              </Link>
-              <button className="textBtn tryCredit" onClick={() => go({ step: 'demo' })}>
-                Ensayar en este equipo <ArrowRight />
-              </button>
-              <p className="smallPrint">
-                Usa el vale en la caja que lo emitió. El comercio confirma el anticipo. La compra por
-                sonido o QR funciona sin SMS.
-              </p>
-            </section>
-            <details>
-              <summary>Cómo probar con dos teléfonos</summary>
-              <p>
-                Abre la app instalada en ambos con internet y espera “Lista sin internet”. Activa modo
-                avión y apaga el wifi en ambos. En Cliente muestra tu QR. En Comercio elige Registrar
-                saldo y usa Ensayo. El cliente lee el saldo, después el cobro y firma. La caja verifica
-                la firma y muestra el recibo.
-              </p>
-            </details>
-          </>
-        )
+        return <ValesHome action={action} go={go} />
       case 'demo':
         return <Rehearsal />
       case 'client':
-        return (
-          <>
-            <h2>Mis vales</h2>
-            <p>Cliente · {v.shortId(b.id)}</p>
-            {pending && action('Ver autorización pendiente', { step: 'signed' }, <QrCode />)}
-            {v.latest(b.receipts).map((n) => (
-              <Balance key={n.nonce} note={n} />
-            ))}
-            {!b.receipts.length && (
-              <p>Para empezar, muestra tu QR al comercio. Lee el saldo que te entregue la caja.</p>
-            )}
-            {!!b.receipts.length &&
-              !pending &&
-              action('Pagar con vale', { step: 'readOrder' }, <ScanLine />)}
-            {action('Mostrar mi QR', { step: 'card' }, <QrCode />, !b.receipts.length)}
-            {action('Leer saldo o recibo', { step: 'readBalance' }, <ScanLine />, false)}
-            {pending && (
-              <p className="warn">
-                El saldo mostrado es el del último recibo. Falta confirmar la compra con la caja.
-              </p>
-            )}
-            {history(b.receipts, false)}
-          </>
-        )
+        return <ValesClient book={b} action={action} go={go} />
       case 'shop':
-        return (
-          <>
-            <h2>Mi caja</h2>
-            <p>Caja · {v.shortId(b.id)}</p>
-            {order
-              ? action('Retomar cobro de ' + bs(-order.delta), { step: 'qr' }, <QrCode />)
-              : action('Registrar saldo', { step: 'readCard' }, <ScanLine />)}
-            {accounts.map((n) => (
-              <section className="account" key={n.nonce}>
-                <ModeTag mode={n.mode} />
-                <h3>Cliente · {v.shortId(n.buyer)}</h3>
-                <p>
-                  {n.name} · {bs(n.balance)}
-                </p>
-                {!order && n.balance > 0 && action('Cobrar', { step: 'invoice', note: n }, <QrCode />)}
-                {action('Mostrar saldo', { step: 'receipt', note: n }, <QrCode />, false)}
-              </section>
-            ))}
-            <p className="warn">
-              Solo este dispositivo conserva la caja. Si borras los datos o pierdes el teléfono, puedes
-              perder los saldos. Conserva un registro aparte.
-            </p>
-            {history(
-              b.sales.map((r) => r.note),
-              true,
-            )}
-          </>
-        )
+        return <ValesShop book={b} action={action} go={go} />
       case 'card':
         return (
           <>
@@ -434,55 +317,15 @@ export function Vales() {
         )
       case 'qr':
       case 'collect':
-        return order ? (
-          <>
-            <ModeTag mode={order.mode} />
-            <h2>
-              {step === 'qr' ? 'Cobro de ' : 'Verificar firma · '}
-              {bs(-order.delta)}
-            </h2>
-            {step === 'qr' ? (
-              <>
-                <p>
-                  El cliente toca Pagar con vale y luego Escuchar cobro o escanea el QR. Válido por 15
-                  minutos.
-                </p>
-                <AudioControl data={soundNote(order)} label="Emitir cobro" />
-                <Code data={order} />
-                {action('Leer autorización', { step: 'collect' }, <ScanLine />)}
-                <button
-                  className="textBtn"
-                  disabled={busy}
-                  onClick={() =>
-                    run(() =>
-                      write(
-                        (db) => {
-                          if (db.order?.nonce === order.nonce) delete db.order
-                        },
-                        { step: 'shop' },
-                      ),
-                    )
-                  }
-                >
-                  Cancelar cobro
-                </button>
-              </>
-            ) : (
-              <>
-                <p>Escucha la autorización o lee el QR del cliente antes de entregar la compra.</p>
-                <ValeScanner
-                  book={b}
-                  kind="acepto1"
-                  onRead={async (text) => {
-                    const entry = await v.redeem(b, order, text)
-                    await write((db) => v.closeOrder(db, entry), { step: 'receipt', note: entry.note })
-                  }}
-                />
-              </>
-            )}
-          </>
-        ) : (
-          menu('shop')
+        return (
+          <ValesOrderView
+            book={b}
+            step={screen.step}
+            busy={busy}
+            action={action}
+            run={run}
+            write={write}
+          />
         )
       case 'readBalance':
         return (
@@ -514,148 +357,19 @@ export function Vales() {
             />
           </>
         )
-      case 'approve': {
-        const n = screen.note
+      case 'approve':
         return (
-          <>
-            <ModeTag mode={n.mode} />
-            <h2>{n.name}</h2>
-            <p>Caja · {v.shortId(n.shop)}</p>
-            <div className="sum">{bs(-n.delta)}</div>
-            <div className="line">
-              Antes<strong>{bs(n.balance - n.delta)}</strong>
-            </div>
-            <div className="line">
-              Después<strong>{bs(n.balance)}</strong>
-            </div>
-            <button
-              className="btn primary"
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  const approval = await v.approve(b, n)
-                  await write((db) => v.remember(db, n, approval), { step: 'signed' })
-                })
-              }
-            >
-              <ShieldCheck />
-              Autorizar compra
-            </button>
-          </>
+          <ValesApproveView book={b} note={screen.note} busy={busy} run={run} write={write} />
         )
-      }
       case 'signed':
-        return pending ? (
-          <>
-            <ModeTag mode={pending.order.mode} />
-            <h2>Esperando a la caja</h2>
-            <p>
-              Muestra esta autorización por {bs(-pending.order.delta)} a {pending.order.name}. Pide el
-              recibo.
-            </p>
-            <AudioControl data={soundApproval(pending.approval)} label="Emitir autorización" />
-            <Code data={pending.approval} />
-            {action('Leer recibo', { step: 'readBalance' }, <ScanLine />)}
-            <details>
-              <summary>¿La caja canceló el cobro?</summary>
-              <p>Compruébalo en la caja. Ocultar el QR no revoca la firma.</p>
-              <button
-                className="btn outline"
-                onClick={() =>
-                  run(() =>
-                    write(
-                      (db) => {
-                        if (db.pending?.order.nonce === pending.order.nonce) delete db.pending
-                      },
-                      { step: 'client' },
-                    ),
-                  )
-                }
-              >
-                Ocultar autorización
-              </button>
-            </details>
-          </>
-        ) : (
-          menu('client')
-        )
+        return <ValesSignedView book={b} action={action} run={run} write={write} />
       case 'receipt':
-      case 'saved': {
-        const n = screen.note
-        return (
-          <>
-            <ModeTag mode={n.mode} />
-            <h2>
-              {n.delta < 0
-                ? n.mode === 'ensayo'
-                  ? 'Compra de ensayo'
-                  : 'Compra pagada con vale'
-                : 'Saldo registrado'}
-            </h2>
-            <div className="sum">{bs(Math.abs(n.delta))}</div>
-            <p className="hint">
-              <CheckCheck />
-              {n.name} · Saldo restante {bs(n.balance)}
-            </p>
-            {n.funding && (
-              <p className="smallPrint">
-                Pago Móvil · {n.funding.bank} · Ref. …{n.funding.last4} · {n.funding.date}
-                <br />
-                Confirmado manualmente por el comercio.
-              </p>
-            )}
-            {step === 'receipt' ? (
-              <>
-                {n.delta < 0 && <AudioControl data={soundNote(n)} label="Emitir recibo" />}
-                <p>El cliente guarda el saldo con este recibo.</p>
-                <Code data={n} />
-              </>
-            ) : (
-              <p>Firma de la caja verificada. Recibo guardado en este equipo.</p>
-            )}
-            <p className="smallPrint">
-              {date(n.time)} · Operación {v.shortId(n.nonce)}
-            </p>
-            {menu(step === 'receipt' ? 'shop' : 'client')}
-          </>
-        )
-      }
+      case 'saved':
+        return <ValesReceiptView note={screen.note} step={screen.step} action={action} />
     }
   }
-  function history(notes: v.Note[], shop: boolean) {
-    if (!notes.length) return null
-    return (
-      <details>
-        <summary>Movimientos ({notes.length})</summary>
-        {notes.map((n) => (
-          <button
-            className="line movement"
-            key={n.nonce}
-            onClick={() => go({ step: shop ? 'receipt' : 'saved', note: n })}
-          >
-            <span>
-              {n.mode === 'ensayo' ? 'Ensayo' : n.name} · {v.shortId(shop ? n.buyer : n.shop)}
-              <br />
-              {date(n.time)}
-            </span>
-            <strong>
-              {n.delta > 0 ? '+' : ''}
-              {bs(n.delta)}
-            </strong>
-          </button>
-        ))}
-      </details>
-    )
-  }
+
   const step = screen.step
-  const back =
-    step === 'collect'
-      ? 'qr'
-      : ['shop', 'client', 'demo'].includes(step)
-        ? 'home'
-        : ['readCard', 'deposit', 'invoice', 'qr', 'receipt'].includes(step)
-          ? 'shop'
-          : 'client'
   return (
     <div className="credit">
       <div className="creditTop">
@@ -665,7 +379,11 @@ export function Vales() {
             Pulso
           </Link>
         ) : (
-          <button className="textBtn" disabled={busy} onClick={() => go({ step: back })}>
+          <button
+            className="textBtn"
+            disabled={busy}
+            onClick={() => go({ step: backStep(step) })}
+          >
             <ArrowLeft />
             Volver
           </button>
@@ -676,7 +394,7 @@ export function Vales() {
         </span>
       </div>
       <div key={step} className={step === 'home' ? 'creditBody' : 'panel creditBody'}>
-        {book ? content(book) : !error && <p>Abriendo la caja local…</p>}
+        {book ? renderStep(book) : !error && <p>Abriendo la caja local…</p>}
         {error && (
           <p className="error" role="alert">
             {error}

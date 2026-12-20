@@ -45,6 +45,16 @@ import { BankLink } from './bank-link'
 import { AudioMoney } from './audio-money'
 import { Vales } from './vales'
 import { Diagnostic } from './diagnostic'
+import { InstallBanner } from './install-pwa'
+
+function useNow(stepMs = 30000) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), stepMs)
+    return () => clearInterval(id)
+  }, [stepMs])
+  return now
+}
 
 const Context = createContext<(v: Flow) => void>(() => {})
 const useOpen = () => useContext(Context)
@@ -90,56 +100,80 @@ function Header() {
     </header>
   )
 }
-function ReservationStatus({ active }: { active: boolean }) {
-  const { current: w, loading, online, paused } = useWallet()
-  const open = useOpen()
-  const cert = w?.report?.cert
-  const eligible = w && canReserve(w)
-  const left = cert ? Math.max(0, Math.floor((cert[5] - Date.now()) / 60000)) : 0
-  if (!w?.report)
-    return <div className="valid">{loading ? 'Consultando saldo…' : 'Conéctate al banco'}</div>
+function describeReservation(
+  w: ReturnType<typeof useWallet>['current'],
+  active: boolean,
+  loading: boolean,
+  online: boolean,
+  paused: boolean,
+  now: number,
+) {
+  if (!w?.report) {
+    return { kind: 'text' as const, label: loading ? 'Consultando saldo…' : 'Conéctate al banco' }
+  }
+  const cert = w.report.cert
+  const left = cert ? Math.max(0, Math.floor((cert[5] - now) / 60000)) : 0
   const expiry = active
     ? 'Vence en ' + Math.floor(left / 60) + ' h ' + (left % 60) + ' min'
     : 'Validez de 24 horas'
-  if (eligible)
+  if (canReserve(w)) {
+    return {
+      kind: 'reserve' as const,
+      disabled: loading || !online || paused,
+      expiry: paused || !online ? 'Sin banco' : expiry,
+    }
+  }
+  if (!cert) return { kind: 'text' as const, label: 'Sin saldo disponible' }
+  const state = active
+    ? 'Certificado activo'
+    : now >= cert[5]
+      ? 'Certificado vencido'
+      : 'Saldo agotado'
+  return {
+    kind: 'cert' as const,
+    label: w.report.blocked ? 'Billetera bloqueada' : state,
+    expiry: active ? expiry : '',
+  }
+}
+
+function ReservationStatus({ active, now }: { active: boolean; now: number }) {
+  const { current: w, loading, online, paused } = useWallet()
+  const open = useOpen()
+  const view = describeReservation(w, active, loading, online, paused, now)
+  if (view.kind === 'text') return <div className="valid">{view.label}</div>
+  if (view.kind === 'reserve')
     return (
       <>
         <button
           className="valid activate"
-          disabled={loading || !online || paused}
+          disabled={view.disabled}
           onClick={() => open({ kind: 'authorize' })}
         >
           <Landmark /> Reservar saldo <ChevronRight />
         </button>
         <div className="expiry">
           <Clock3 />
-          {paused || !online ? 'Sin banco' : expiry}
+          {view.expiry}
         </div>
       </>
     )
-  if (!cert) return <div className="valid">Sin saldo disponible</div>
-  const state = active
-    ? 'Certificado activo'
-    : Date.now() >= cert[5]
-      ? 'Certificado vencido'
-      : 'Saldo agotado'
   return (
     <>
       <button className="valid" onClick={() => open({ kind: 'certificate' })}>
         <ShieldCheck />
-        {w.report.blocked ? 'Billetera bloqueada' : state}
+        {view.label}
         <ChevronRight />
       </button>
-      {active && (
+      {view.expiry && (
         <div className="expiry">
           <Clock3 />
-          {expiry}
+          {view.expiry}
         </div>
       )}
     </>
   )
 }
-function BalanceCard() {
+function BalanceCard({ now }: { now: number }) {
   const { current: w } = useWallet()
   const [hide, setHide] = useState(false)
   const open = useOpen()
@@ -166,7 +200,7 @@ function BalanceCard() {
             </>
           )}
         </div>
-        <ReservationStatus active={active} />
+        <ReservationStatus active={active} now={now} />
       </section>
       <div className="actions">
         <button className="pay" disabled={!active} onClick={() => open({ kind: 'scan' })}>
@@ -179,7 +213,7 @@ function BalanceCard() {
           disabled={!w?.report}
           onClick={() =>
             open(
-              w?.charge && w.charge[5] + TTL > Date.now()
+              w?.charge && w.charge[5] + TTL > now
                 ? { kind: 'charge', q: w.charge }
                 : { kind: 'new' },
             )
@@ -361,9 +395,11 @@ function Title({ name }: { name: string }) {
 function Home() {
   const { current: w } = useWallet()
   const open = useOpen()
+  const now = useNow()
   return (
     <>
       <Title name="Mi billetera" />
+      <InstallBanner />
       <Link className="valeLink acoustic" to="/sonido">
         <AudioLines /> Pago Móvil diferido por sonido <ArrowRight />
       </Link>
@@ -372,8 +408,8 @@ function Home() {
       </Link>
       <div className="grid">
         <div>
-          <BalanceCard />
-          {w?.charge && w.charge[5] + TTL > Date.now() && (
+          <BalanceCard now={now} />
+          {w?.charge && w.charge[5] + TTL > now && (
             <button
               className="btn outline opened"
               onClick={() => open({ kind: 'charge', q: w.charge! })}
@@ -549,6 +585,9 @@ function WalletApp() {
           <span>
             <ShieldCheck /> Firmas verificadas en tu dispositivo
           </span>
+          <a className="footerLink" href="/presentacion/">
+            Ver presentación
+          </a>
           <span>Solo saldo de prueba · Sin dinero real</span>
         </footer>
       </main>

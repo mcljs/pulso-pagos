@@ -212,10 +212,341 @@ function Receipt({ entry }: { entry: Entry }) {
   )
 }
 
-export function Modal({ flow: f, open, close }: { flow: Flow; open: Open; close: () => void }) {
+function HelpBody({ close }: { close: () => void }) {
+  return (
+    <>
+      <p>
+        El saldo y los QR son de prueba. La opción Pago Móvil por SMS prepara una orden bancaria real
+        que solo se envía desde Mensajes.
+      </p>
+      <h3>Demostración con teclado</h3>
+      <p>
+        Usa Mayús + D para probar en un solo equipo. Mayús + Intro activa el botón principal de cada
+        paso, incluida la firma del pago de prueba.
+      </p>
+      <h3>Antes de quedarte sin red</h3>
+      <p>
+        Abre el mismo enlace en ambos equipos. En iPhone usa Compartir → Agregar a inicio. En Android
+        abre el menú de Chrome → Instalar aplicación. Abre la app instalada con internet y reserva
+        saldo en el equipo del comprador. Espera «Lista sin internet» en el comprador y «Lista para
+        cobrar» en la caja.
+      </p>
+      <h3>Con los teléfonos en modo avión</h3>
+      <p>1. El comercio toca Cobrar, escribe el monto y muestra el QR.</p>
+      <p>2. El comprador toca Pagar, escanea el cobro, confirma y muestra su QR firmado.</p>
+      <p>
+        3. El comercio toca Verificar pago y escanea la respuesta. Solo vale para ese cobro. La
+        verificación local no garantiza que haya saldo en otros equipos.
+      </p>
+      <p>
+        Al reconectar, abre Pulso para liquidar los pagos. Si borras los datos del navegador perderás
+        tu clave y los pagos pendientes.
+      </p>
+      <a href="#/prueba" className="btn outline" onClick={close}>
+        Comprobar este dispositivo
+      </a>
+      <a href="/presentacion/" className="btn outline" onClick={close}>
+        Ver presentación y video
+      </a>
+      <button className="btn primary" onClick={close}>
+        Entendido
+      </button>
+    </>
+  )
+}
+
+function NetworkBody({ open, close }: { open: Open; close: () => void }) {
   const { current, installed, paused, online, loading } = useWallet()
-  const w = current!,
-    report = w?.report
+  const report = current?.report
+  return (
+    <>
+      <Line label="Red del dispositivo">{online ? 'Con conexión' : 'Sin conexión'}</Line>
+      <Line label="App guardada">{installed ? 'Lista sin internet' : 'Pendiente'}</Line>
+      <Line label="Última sincronización">{current?.lastSync ? date(current.lastSync) : 'Pendiente'}</Line>
+      <p>
+        {online
+          ? 'Para un Pago Móvil real con datos, usa tu app bancaria.'
+          : 'Sin señal, usa los QR de prueba de Pulso.'}{' '}
+        Si tienes señal celular sin datos, puedes preparar un SMS.
+      </p>
+      <button className="btn outline" onClick={() => open({ kind: 'sms' })}>
+        Preparar Pago Móvil por SMS <ChevronRight />
+      </button>
+      <p>
+        Pausa el acceso al banco de prueba para ensayar en un solo equipo. También puedes desconectar
+        el wifi y los datos una vez guardada la app.
+      </p>
+      <button
+        className="btn primary"
+        disabled={loading || !report}
+        onClick={() => {
+          pauseBank(!paused)
+          close()
+        }}
+      >
+        {paused ? 'Reanudar conexión' : 'Pausar conexión al banco'}
+      </button>
+      <button
+        className="btn outline"
+        disabled={!online || paused || loading}
+        onClick={() => synchronize()}
+      >
+        {loading ? 'Sincronizando…' : 'Sincronizar ahora'}
+      </button>
+    </>
+  )
+}
+
+function CertificateBody({ cert, open }: { cert: Cert; open: Open }) {
+  return (
+    <>
+      <div className="success">
+        <ShieldCheck />
+      </div>
+      <div className="sum">{bs(cert[3])}</div>
+      <p>
+        El banco de prueba apartó este monto en tu cuenta. Cuando se agote o venza, podrás autorizar
+        otra reserva con internet.
+      </p>
+      <Line label="Emitido">{date(cert[4])}</Line>
+      <Line label="Vencimiento">{date(cert[5])}</Line>
+      <Line label="Límite para liquidar">{date(cert[5] + SETTLEMENT_GRACE)}</Line>
+      <Line label="Certificado">{cert[1]}</Line>
+      <Line label="Firma">ECDSA P-256</Line>
+      <button className="btn outline" onClick={() => open({ kind: 'network' })}>
+        Conexión y sincronización <ChevronRight />
+      </button>
+    </>
+  )
+}
+
+function ChargeBody({
+  q,
+  solo,
+  open,
+  close,
+  run,
+}: {
+  q: Charge
+  solo?: boolean
+  open: Open
+  close: () => void
+  run: (fn: () => Promise<void>) => Promise<void>
+}) {
+  return (
+    <>
+      <div className="sum">{bs(q[4])}</div>
+      <div className="center">{q[3]}</div>
+      {!solo && <Line label="Cobro">{q[1]}</Line>}
+      <Present data={q} solo={solo} />
+      <p className="center">
+        {solo ? 'Ahora toma el rol de comprador.' : 'Comparte el cobro y verifica la respuesta.'}{' '}
+        Válido hasta las {time(q[5] + TTL)}.
+      </p>
+      <button
+        className="btn primary"
+        onClick={() => open(solo ? { kind: 'confirm', q, solo: true } : { kind: 'read', q })}
+      >
+        <ScanLine />
+        {solo ? 'Continuar como comprador' : 'Verificar pago'}
+      </button>
+      <button
+        className="textBtn cancel"
+        onClick={() =>
+          run(async () => {
+            await cancelCharge(q)
+            close()
+          })
+        }
+      >
+        Cancelar cobro
+      </button>
+    </>
+  )
+}
+
+function ConfirmBody({
+  q,
+  solo,
+  busy,
+  open,
+  run,
+}: {
+  q: Charge
+  solo?: boolean
+  busy: boolean
+  open: Open
+  run: (fn: () => Promise<void>) => Promise<void>
+}) {
+  const { current } = useWallet()
+  const avail = balance(current!)
+  const lack = q[4] > avail
+  return (
+    <>
+      <div className="sum">{bs(q[4])}</div>
+      <div className="center">a {q[3]}</div>
+      <Line label="Saldo disponible">{bs(avail)}</Line>
+      <Line label="Comercio">{q[2].slice(-8)}</Line>
+      <Line label="Cobro">{q[1]}</Line>
+      <p className={lack ? 'error' : 'hint'}>
+        {lack
+          ? 'Saldo de prueba insuficiente.'
+          : 'Al firmar se descontará el monto de tu saldo de prueba. Podrás volver a mostrar el QR en Actividad.'}
+      </p>
+      <button
+        disabled={busy || lack}
+        className="btn primary"
+        onClick={() =>
+          run(async () => open({ kind: 'signed', payment: await purchase(q), solo }))
+        }
+      >
+        <LockKeyhole />
+        Firmar pago
+      </button>
+    </>
+  )
+}
+
+function SignedBody({
+  payment,
+  solo,
+  busy,
+  open,
+  close,
+  run,
+}: {
+  payment: Payment
+  solo?: boolean
+  busy: boolean
+  open: Open
+  close: () => void
+  run: (fn: () => Promise<void>) => Promise<void>
+}) {
+  return (
+    <>
+      <div className="sum">{bs(payment[1][4])}</div>
+      <div className="center">{payment[1][3]}</div>
+      <Present data={payment} solo={solo} />
+      <p className="center">
+        {solo
+          ? 'Vuelve al rol de comercio para comprobar ambas firmas.'
+          : 'Comparte este pago firmado con el comercio.'}
+      </p>
+      <button
+        className="btn primary"
+        disabled={busy}
+        onClick={() =>
+          solo
+            ? run(async () => open({ kind: 'receipt', entry: await receive(payment, payment[1]) }))
+            : close()
+        }
+      >
+        {solo ? 'Verificar como comercio' : 'Listo'}
+        <CircleCheck />
+      </button>
+    </>
+  )
+}
+
+function modalSpec(
+  f: Flow,
+  opts: {
+    reportCert?: Cert
+    busy: boolean
+    open: Open
+    close: () => void
+    run: (fn: () => Promise<void>) => Promise<void>
+  },
+): { title: string; content: ReactNode; back?: () => void } {
+  const { reportCert, busy, open, close, run } = opts
+  switch (f.kind) {
+    case 'authorize':
+      return { title: 'Reservar saldo', content: <Reservation close={close} /> }
+    case 'help':
+      return { title: 'Cómo usar Pulso', content: <HelpBody close={close} /> }
+    case 'sms':
+      return { title: 'Pago Móvil por SMS', content: <Sms /> }
+    case 'network':
+      return { title: 'Conexión y sincronización', content: <NetworkBody open={open} close={close} /> }
+    case 'reserve':
+    case 'certificate':
+      return {
+        title: 'Saldo apartado',
+        content: <CertificateBody cert={f.kind === 'reserve' ? f.cert : reportCert!} open={open} />,
+      }
+    case 'new':
+    case 'practice':
+      return {
+        title: f.kind === 'new' ? 'Cobrar con QR' : 'Prueba en este equipo',
+        content: <Amount open={open} solo={f.kind === 'practice'} />,
+      }
+    case 'charge':
+      return {
+        title: 'Cobro de prueba',
+        content: <ChargeBody q={f.q} solo={f.solo} open={open} close={close} run={run} />,
+      }
+    case 'scan':
+      return {
+        title: 'Pagar con saldo reservado',
+        content: (
+          <>
+            <p>Escanea el QR del comercio o escucha su cobro.</p>
+            <button className="textBtn smsLink" onClick={() => open({ kind: 'sms' })}>
+              ¿Solo tienes señal? Preparar SMS bancario
+            </button>
+            <ReadBank
+              onRead={async (text) => {
+                const q = validateRequest(parse(text))
+                open({ kind: 'confirm', q })
+              }}
+            />
+          </>
+        ),
+      }
+    case 'confirm':
+      return {
+        title: 'Confirmar pago',
+        content: <ConfirmBody q={f.q} solo={f.solo} busy={busy} open={open} run={run} />,
+        back: () => open(f.solo ? { kind: 'charge', q: f.q, solo: true } : { kind: 'scan' }),
+      }
+    case 'signed':
+      return {
+        title: 'Pago firmado',
+        content: <SignedBody payment={f.payment} solo={f.solo} busy={busy} open={open} close={close} run={run} />,
+      }
+    case 'read':
+      return {
+        title: 'Verificar pago',
+        content: (
+          <>
+            <p>
+              Recibe el pago firmado del comprador por <b>{bs(f.q[4])}</b>.
+            </p>
+            <ReadBank
+              q={f.q}
+              onRead={async (text) => open({ kind: 'receipt', entry: await receive(parse(text), f.q) })}
+            />
+          </>
+        ),
+        back: () => open({ kind: 'charge', q: f.q }),
+      }
+    case 'receipt':
+      return {
+        title: f.entry.direction === 'in' ? 'Firma verificada' : 'Pago firmado',
+        content: (
+          <>
+            <Receipt entry={f.entry} />
+            <button className="btn primary" onClick={close}>
+              Listo
+            </button>
+          </>
+        ),
+      }
+  }
+}
+
+export function Modal({ flow: f, open, close }: { flow: Flow; open: Open; close: () => void }) {
+  const { current } = useWallet()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function run(fn: () => Promise<void>) {
@@ -229,263 +560,21 @@ export function Modal({ flow: f, open, close }: { flow: Flow; open: Open; close:
       setBusy(false)
     }
   }
-  function dialog(title: string, content: ReactNode, back?: () => void) {
-    return (
-      <Dialog title={title} close={close} back={back}>
-        {content}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-      </Dialog>
-    )
-  }
-  switch (f.kind) {
-    case 'authorize':
-      return dialog('Reservar saldo', <Reservation close={close} />)
-    case 'help':
-      return dialog(
-        'Cómo usar Pulso',
-        <>
-          <p>
-            El saldo y los QR son de prueba. La opción Pago Móvil por SMS prepara una orden bancaria
-            real que solo se envía desde Mensajes.
-          </p>
-          <h3>Demostración con teclado</h3>
-          <p>
-            Usa Mayús + D para probar en un solo equipo. Mayús + Intro activa el botón principal de cada
-            paso, incluida la firma del pago de prueba.
-          </p>
-          <h3>Antes de quedarte sin red</h3>
-          <p>
-            Abre el mismo enlace en ambos equipos. En iPhone usa Compartir → Agregar a inicio. En
-            Android abre el menú de Chrome → Instalar aplicación. Abre la app instalada con internet y
-            reserva saldo en el equipo del comprador. Espera «Lista sin internet» en el comprador y
-            «Lista para cobrar» en la caja.
-          </p>
-          <h3>Con los teléfonos en modo avión</h3>
-          <p>1. El comercio toca Cobrar, escribe el monto y muestra el QR.</p>
-          <p>2. El comprador toca Pagar, escanea el cobro, confirma y muestra su QR firmado.</p>
-          <p>
-            3. El comercio toca Verificar pago y escanea la respuesta. Solo vale para ese cobro. La
-            verificación local no garantiza que haya saldo en otros equipos.
-          </p>
-          <p>
-            Al reconectar, abre Pulso para liquidar los pagos. Si borras los datos del navegador
-            perderás tu clave y los pagos pendientes.
-          </p>
-          <a href="#/prueba" className="btn outline" onClick={close}>
-            Comprobar este dispositivo
-          </a>
-          <button className="btn primary" onClick={close}>
-            Entendido
-          </button>
-        </>,
-      )
-    case 'sms':
-      return dialog('Pago Móvil por SMS', <Sms />)
-    case 'network':
-      return dialog(
-        'Conexión y sincronización',
-        <>
-          <Line label="Red del dispositivo">{online ? 'Con conexión' : 'Sin conexión'}</Line>
-          <Line label="App guardada">{installed ? 'Lista sin internet' : 'Pendiente'}</Line>
-          <Line label="Última sincronización">{w?.lastSync ? date(w.lastSync) : 'Pendiente'}</Line>
-          <p>
-            {online
-              ? 'Para un Pago Móvil real con datos, usa tu app bancaria.'
-              : 'Sin señal, usa los QR de prueba de Pulso.'}{' '}
-            Si tienes señal celular sin datos, puedes preparar un SMS.
-          </p>
-          <button className="btn outline" onClick={() => open({ kind: 'sms' })}>
-            Preparar Pago Móvil por SMS <ChevronRight />
-          </button>
-          <p>
-            Pausa el acceso al banco de prueba para ensayar en un solo equipo. También puedes
-            desconectar el wifi y los datos una vez guardada la app.
-          </p>
-          <button
-            className="btn primary"
-            disabled={loading || !report}
-            onClick={() => {
-              pauseBank(!paused)
-              close()
-            }}
-          >
-            {paused ? 'Reanudar conexión' : 'Pausar conexión al banco'}
-          </button>
-          <button
-            className="btn outline"
-            disabled={!online || paused || loading}
-            onClick={() => synchronize()}
-          >
-            {loading ? 'Sincronizando…' : 'Sincronizar ahora'}
-          </button>
-        </>,
-      )
-    case 'reserve':
-    case 'certificate': {
-      const cert = f.kind === 'reserve' ? f.cert : report!.cert!
-      return dialog(
-        'Saldo apartado',
-        <>
-          <div className="success">
-            <ShieldCheck />
-          </div>
-          <div className="sum">{bs(cert[3])}</div>
-          <p>
-            El banco de prueba apartó este monto en tu cuenta. Cuando se agote o venza, podrás autorizar
-            otra reserva con internet.
-          </p>
-          <Line label="Emitido">{date(cert[4])}</Line>
-          <Line label="Vencimiento">{date(cert[5])}</Line>
-          <Line label="Límite para liquidar">{date(cert[5] + SETTLEMENT_GRACE)}</Line>
-          <Line label="Certificado">{cert[1]}</Line>
-          <Line label="Firma">ECDSA P-256</Line>
-          <button className="btn outline" onClick={() => open({ kind: 'network' })}>
-            Conexión y sincronización <ChevronRight />
-          </button>
-        </>,
-      )
-    }
-    case 'new':
-    case 'practice':
-      return dialog(
-        f.kind === 'new' ? 'Cobrar con QR' : 'Prueba en este equipo',
-        <Amount open={open} solo={f.kind === 'practice'} />,
-      )
-    case 'charge': {
-      const q = f.q
-      return dialog(
-        'Cobro de prueba',
-        <>
-          <div className="sum">{bs(q[4])}</div>
-          <div className="center">{q[3]}</div>
-          {!f.solo && <Line label="Cobro">{q[1]}</Line>}
-          <Present data={q} solo={f.solo} />
-          <p className="center">
-            {f.solo ? 'Ahora toma el rol de comprador.' : 'Comparte el cobro y verifica la respuesta.'}{' '}
-            Válido hasta las {time(q[5] + TTL)}.
-          </p>
-          <button
-            className="btn primary"
-            onClick={() => open(f.solo ? { kind: 'confirm', q, solo: true } : { kind: 'read', q })}
-          >
-            <ScanLine />
-            {f.solo ? 'Continuar como comprador' : 'Verificar pago'}
-          </button>
-          <button
-            className="textBtn cancel"
-            onClick={() =>
-              run(async () => {
-                await cancelCharge(q)
-                close()
-              })
-            }
-          >
-            Cancelar cobro
-          </button>
-        </>,
-      )
-    }
-    case 'scan':
-      return dialog(
-        'Pagar con saldo reservado',
-        <>
-          <p>Escanea el QR del comercio o escucha su cobro.</p>
-          <button className="textBtn smsLink" onClick={() => open({ kind: 'sms' })}>
-            ¿Solo tienes señal? Preparar SMS bancario
-          </button>
-          <ReadBank
-            onRead={async (text) => {
-              const q = validateRequest(parse(text))
-              open({ kind: 'confirm', q })
-            }}
-          />
-        </>,
-      )
-    case 'confirm': {
-      const q = f.q,
-        lack = q[4] > balance(w)
-      return dialog(
-        'Confirmar pago',
-        <>
-          <div className="sum">{bs(q[4])}</div>
-          <div className="center">a {q[3]}</div>
-          <Line label="Saldo disponible">{bs(balance(w))}</Line>
-          <Line label="Comercio">{q[2].slice(-8)}</Line>
-          <Line label="Cobro">{q[1]}</Line>
-          <p className={lack ? 'error' : 'hint'}>
-            {lack
-              ? 'Saldo de prueba insuficiente.'
-              : 'Al firmar se descontará el monto de tu saldo de prueba. Podrás volver a mostrar el QR en Actividad.'}
-          </p>
-          <button
-            disabled={busy || lack}
-            className="btn primary"
-            onClick={() =>
-              run(async () => open({ kind: 'signed', payment: await purchase(q), solo: f.solo }))
-            }
-          >
-            <LockKeyhole />
-            Firmar pago
-          </button>
-        </>,
-        () => open(f.solo ? { kind: 'charge', q, solo: true } : { kind: 'scan' }),
-      )
-    }
-    case 'signed':
-      return dialog(
-        'Pago firmado',
-        <>
-          <div className="sum">{bs(f.payment[1][4])}</div>
-          <div className="center">{f.payment[1][3]}</div>
-          <Present data={f.payment} solo={f.solo} />
-          <p className="center">
-            {f.solo
-              ? 'Vuelve al rol de comercio para comprobar ambas firmas.'
-              : 'Comparte este pago firmado con el comercio.'}
-          </p>
-          <button
-            className="btn primary"
-            disabled={busy}
-            onClick={() =>
-              f.solo
-                ? run(async () =>
-                    open({ kind: 'receipt', entry: await receive(f.payment, f.payment[1]) }),
-                  )
-                : close()
-            }
-          >
-            {f.solo ? 'Verificar como comercio' : 'Listo'}
-            <CircleCheck />
-          </button>
-        </>,
-      )
-    case 'read':
-      return dialog(
-        'Verificar pago',
-        <>
-          <p>
-            Recibe el pago firmado del comprador por <b>{bs(f.q[4])}</b>.
-          </p>
-          <ReadBank
-            q={f.q}
-            onRead={async (text) => open({ kind: 'receipt', entry: await receive(parse(text), f.q) })}
-          />
-        </>,
-        () => open({ kind: 'charge', q: f.q }),
-      )
-    case 'receipt':
-      return dialog(
-        f.entry.direction === 'in' ? 'Firma verificada' : 'Pago firmado',
-        <>
-          <Receipt entry={f.entry} />
-          <button className="btn primary" onClick={close}>
-            Listo
-          </button>
-        </>,
-      )
-  }
+  const { title, content, back } = modalSpec(f, {
+    reportCert: current?.report?.cert ?? undefined,
+    busy,
+    open,
+    close,
+    run,
+  })
+  return (
+    <Dialog title={title} close={close} back={back}>
+      {content}
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </Dialog>
+  )
 }

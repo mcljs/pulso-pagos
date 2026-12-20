@@ -3,6 +3,26 @@ import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { Copy, Check, ImagePlus, CameraOff, ScanLine } from 'lucide-react'
 
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result ?? ''))
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo.'))
+    reader.readAsDataURL(file)
+  })
+}
+
+async function decodeImageFile(file: File): Promise<string> {
+  const src = await readFileAsDataUrl(file)
+  const img = new Image()
+  img.src = src
+  await img.decode()
+  const result =
+    (await read(img, img.width, img.height)) ?? (await read(img, img.width, img.height, 0.78))
+  if (!result) throw new Error('No encontramos un QR legible en esta imagen.')
+  return result
+}
+
 export function Code({ data }: { data: unknown }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [copied, setCopied] = useState('')
@@ -38,6 +58,63 @@ export function Code({ data }: { data: unknown }) {
   )
 }
 
+function startCameraLoop(
+  video: { current: HTMLVideoElement | null },
+  callbacks: {
+    isBusy: () => boolean
+    onResult: (value: string, isCancelled: () => boolean) => Promise<void>
+    onError: (msg: string) => void
+    onDenied: () => void
+  },
+) {
+  let cancelled = false
+  let stream: MediaStream | undefined
+  let timer: number | undefined
+  const stop = () => stream?.getTracks().forEach((track) => track.stop())
+  const isCancelled = () => cancelled
+
+  async function frame() {
+    const element = video.current
+    if (cancelled || !element) return
+    try {
+      if (element.readyState >= 2 && !callbacks.isBusy()) {
+        const result = await read(element, element.videoWidth, element.videoHeight)
+        if (!cancelled && result) await callbacks.onResult(result, isCancelled)
+      }
+    } catch {
+      if (!cancelled) callbacks.onError('No se pudo leer la cámara. Prueba con una imagen.')
+    }
+    if (!cancelled) timer = window.setTimeout(frame, 220)
+  }
+
+  async function start() {
+    try {
+      const media = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
+        audio: false,
+      })
+      if (cancelled || !video.current) {
+        media.getTracks().forEach((track) => track.stop())
+        return
+      }
+      stream = media
+      video.current.srcObject = stream
+      await video.current.play()
+      if (!cancelled) void frame()
+    } catch {
+      stop()
+      if (!cancelled) callbacks.onDenied()
+    }
+  }
+
+  void start()
+  return () => {
+    cancelled = true
+    clearTimeout(timer)
+    stop()
+  }
+}
+
 export function Scanner({
   onRead,
   autoStart = true,
@@ -52,64 +129,33 @@ export function Scanner({
   const [denied, setDenied] = useState(false)
   const busy = useRef(false)
   const latest = useRef(onRead)
+
   useEffect(() => {
     latest.current = onRead
   }, [onRead])
-  async function submit(text: string, signal?: AbortSignal) {
+
+  async function submit(text: string, isCancelled?: () => boolean) {
     if (busy.current) return
     busy.current = true
     try {
       await latest.current(text)
     } catch (err) {
-      if (!signal?.aborted) setError((err as Error).message)
+      if (!isCancelled?.()) setError((err as Error).message)
     } finally {
       busy.current = false
     }
   }
+
   useEffect(() => {
     if (!enabled) return
-    const controller = new AbortController()
-    const { signal } = controller
-    let stream: MediaStream | undefined, timer: number
-    const stop = () => stream?.getTracks().forEach((track) => track.stop())
-    async function frame() {
-      const element = video.current
-      if (signal.aborted || !element) return
-      try {
-        if (element.readyState >= 2 && !busy.current) {
-          const result = await read(element, element.videoWidth, element.videoHeight)
-          if (result && !signal.aborted) await submit(result, signal)
-        }
-      } catch {
-        if (!signal.aborted) setError('No se pudo leer la cámara. Prueba con una imagen.')
-      }
-      if (!signal.aborted) timer = window.setTimeout(frame, 220)
-    }
-    async function start() {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
-          audio: false,
-        })
-        if (signal.aborted || !video.current) {
-          stop()
-          return
-        }
-        video.current.srcObject = stream
-        await video.current.play()
-        if (!signal.aborted) void frame()
-      } catch {
-        stop()
-        if (!signal.aborted) setDenied(true)
-      }
-    }
-    void start()
-    return () => {
-      controller.abort()
-      clearTimeout(timer)
-      stop()
-    }
+    return startCameraLoop(video, {
+      isBusy: () => busy.current,
+      onResult: submit,
+      onError: setError,
+      onDenied: () => setDenied(true),
+    })
   }, [enabled])
+
   return (
     <>
       {!enabled ? (
@@ -146,20 +192,11 @@ export function Scanner({
             const file = e.target.files?.[0]
             if (!file) return
             e.target.value = ''
-            const url = URL.createObjectURL(file)
             try {
-              const img = new Image()
-              img.src = url
-              await img.decode()
-              const result =
-                (await read(img, img.width, img.height)) ??
-                (await read(img, img.width, img.height, 0.78))
-              if (!result) throw Error()
+              const result = await decodeImageFile(file)
               await submit(result)
             } catch {
               setError('No encontramos un QR legible en esta imagen.')
-            } finally {
-              URL.revokeObjectURL(url)
             }
           }}
         />

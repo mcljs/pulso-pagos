@@ -1278,3 +1278,89 @@ label select {
   border-radius: 16px;
   background: #edf6ea;
 }
+.installBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: var(--dark);
+  color: #fff;
+  border-radius: 18px;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+}
+.installCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}
+.installCopy strong {
+  font-family: Manrope, sans-serif;
+  font-size: 15px;
+}
+.installCopy span {
+  color: #cfe3d8;
+  font-size: 13px;
+}
+.installActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.installBtn {
+  background: var(--light);
+  color: var(--dark);
+  font-weight: 750;
+  font-size: 13px;
+  padding: 9px 14px;
+  border-radius: 99px;
+}
+.installBtn:hover {
+  background: #fff;
+}
+.installHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--light);
+  padding: 6px 10px;
+  border-radius: 99px;
+  background: #ffffff14;
+}
+.installHint svg.lucide,
+.installBtn svg.lucide,
+.installClose svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+.installClose {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: #cfe3d8;
+}
+.installClose:hover {
+  background: #ffffff1a;
+  color: #fff;
+}
+.footerLink {
+  color: var(--green);
+  font-weight: 650;
+}
+.footerLink:hover {
+  text-decoration: underline;
+}
+@media (max-width: 640px) {
+  .installBanner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .installActions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
