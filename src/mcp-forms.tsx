@@ -2,38 +2,31 @@ import { useState } from 'react'
 import { KeyRound, ShieldCheck } from 'lucide-react'
 
 const BANK_OPTIONS = [
-  ['0102', '0102 · Banco de Venezuela (BDV)'],
-  ['0105', '0105 · Mercantil Banco'],
-  ['0108', '0108 · BBVA Provincial'],
-  ['0114', '0114 · Bancaribe'],
-  ['0134', '0134 · Banesco'],
-  ['0151', '0151 · BFC Fondo Común'],
-  ['0163', '0163 · Banco del Tesoro'],
-  ['0172', '0172 · Bancamiga'],
-  ['0174', '0174 · Banplus'],
-  ['0175', '0175 · Banco Digital de los Trabajadores'],
-  ['0191', '0191 · Banco Nacional de Crédito (BNC)'],
+  ['0001', '0001 · Banco Aliado A (ejemplo)'],
+  ['0002', '0002 · Banco Aliado B (ejemplo)'],
+  ['0003', '0003 · Banco Aliado C (ejemplo)'],
+  ['0004', '0004 · Entidad Financiera D (ejemplo)'],
 ]
 
 type RunTool = (label: string, tool: string, args: Record<string, unknown>) => Promise<void>
 
 export function RegisterKeyCard({ busy, onRun }: { busy: boolean; onRun: RunTool }) {
-  const [key, setKey] = useState('@minegocio')
-  const [holder, setHolder] = useState('Abasto Mi Negocio')
-  const [bankCode, setBankCode] = useState('0102')
-  const [phone, setPhone] = useState('04141234567')
+  const [key, setKey] = useState('@tienda-ejemplo')
+  const [holder, setHolder] = useState('Tienda Ejemplo')
+  const [bankCode, setBankCode] = useState('0001')
+  const [phone, setPhone] = useState('04000000099')
   const [documentType, setDocumentType] = useState('J')
-  const [documentId, setDocumentId] = useState('401112233')
+  const [documentId, setDocumentId] = useState('000000099')
 
   return (
     <section className="panel mcpCard">
       <h2>
         <KeyRound />
-        Registrar o portar tu Llave Pulso
+        Registrar o portar llave de ejemplo
       </h2>
       <p>
-        Crea una llave nueva o cambia de banco una llave existente sin modificar tu @alias ni tu
-        teléfono (portabilidad estilo Bre-B).
+        Usa únicamente datos sintéticos de demostración para probar portabilidad entre entidades
+        ilustrativas. No ingreses datos personales reales.
       </p>
       <form
         className="mcpForm"
@@ -51,17 +44,17 @@ export function RegisterKeyCard({ busy, onRun }: { busy: boolean; onRun: RunTool
       >
         <div className="mcpFormRow">
           <label>
-            Llave (@alias, teléfono o correo)
+            Llave de ejemplo (@alias)
             <input value={key} onChange={(e) => setKey(e.target.value)} required />
           </label>
           <label>
-            Titular / Comercio
+            Comercio ilustrativo
             <input value={holder} onChange={(e) => setHolder(e.target.value)} required />
           </label>
         </div>
         <div className="mcpFormRow">
           <label>
-            Banco venezolano destino
+            Banco aliado de ejemplo
             <select value={bankCode} onChange={(e) => setBankCode(e.target.value)}>
               {BANK_OPTIONS.map(([code, label]) => (
                 <option key={code} value={code}>
@@ -71,7 +64,7 @@ export function RegisterKeyCard({ busy, onRun }: { busy: boolean; onRun: RunTool
             </select>
           </label>
           <label>
-            Teléfono afiliado
+            Teléfono de prueba
             <input
               value={phone}
               inputMode="numeric"
@@ -91,7 +84,7 @@ export function RegisterKeyCard({ busy, onRun }: { busy: boolean; onRun: RunTool
             </select>
           </label>
           <label>
-            Cédula o RIF
+            Documento de ejemplo
             <input
               value={documentId}
               inputMode="numeric"
@@ -102,7 +95,7 @@ export function RegisterKeyCard({ busy, onRun }: { busy: boolean; onRun: RunTool
           </label>
         </div>
         <button className="btn primary" type="submit" disabled={busy}>
-          Guardar / Portar Llave vía MCP
+          Guardar / Portar llave de ejemplo
         </button>
       </form>
     </section>
@@ -118,8 +111,8 @@ export function VerifyReceiptCard({ busy, onRun }: { busy: boolean; onRun: RunTo
         Verificar comprobante firmado (P1)
       </h2>
       <p>
-        Pega el código JSON de cualquier pago firmado desde la PWA Pulso para verificar su firma
-        ECDSA P-256 y certificado del emisor directamente vía MCP.
+        Pega el código JSON de un pago firmado en la demo de Pulso para verificar su firma ECDSA
+        P-256 contra el emisor de prueba.
       </p>
       <form
         className="mcpForm"
@@ -135,7 +128,7 @@ export function VerifyReceiptCard({ busy, onRun }: { busy: boolean; onRun: RunTo
           rows={4}
           value={receipt}
           onChange={(e) => setReceipt(e.target.value)}
-          placeholder='["P1",["C1",...],["B1",...],1797...,"firma_ecdsa"]'
+          placeholder='["P1",["C1",...],["B1",...],...]'
         />
         <button className="btn outline" type="submit" disabled={busy || !receipt.trim()}>
           Verificar firma ECDSA P-256

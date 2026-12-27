@@ -11,7 +11,11 @@ import {
 } from '../packages/shared/protocol.js'
 
 export type Mode = 'ensayo' | 'anticipo'
-export const receivers = ['Banesco', 'Banco de Venezuela', 'Mercantil'] as const
+export const receivers = [
+  'Banco Aliado A (ejemplo)',
+  'Banco Aliado B (ejemplo)',
+  'Banco Aliado C (ejemplo)',
+] as const
 export type MobileCredit = { bank: (typeof receivers)[number]; reference: string; date: string }
 const caracasDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' })
 export function localDate() {

@@ -65,18 +65,40 @@ type Wallet = {
 interface Schema extends DBSchema {
   wallet: { key: string; value: Wallet }
 }
+export type OfflineState = 'checking' | 'ready' | 'needs-reload' | 'unsupported'
 let current: Wallet | undefined
 let problem = '',
   loading = false,
   online = navigator.onLine,
   installed = false
+let offlineState: OfflineState =
+  typeof navigator !== 'undefined' && 'serviceWorker' in navigator && isSecureContext
+    ? 'checking'
+    : 'unsupported'
 let paused = localStorage.getItem('pulso-pause') === '1'
-let snapshot = { current, problem, loading, online, installed, paused } as {
+function labelForOffline(state: OfflineState) {
+  if (state === 'ready') return 'Lista sin internet'
+  if (state === 'needs-reload') return 'Recarga con red para guardar'
+  if (state === 'unsupported') return 'Sin caché offline en esta ventana'
+  return 'Verificando modo sin internet…'
+}
+let snapshot = {
+  current,
+  problem,
+  loading,
+  online,
+  installed,
+  offlineState,
+  offlineLabel: labelForOffline(offlineState),
+  paused,
+} as {
   current?: Wallet
   problem: string
   loading: boolean
   online: boolean
   installed: boolean
+  offlineState: OfflineState
+  offlineLabel: string
   paused: boolean
 }
 const listeners = new Set<() => void>()
@@ -88,7 +110,16 @@ const subscribe = (notify: () => void) => {
 }
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('pulso') : null
 function emit() {
-  snapshot = { current, problem, loading, online, installed, paused }
+  snapshot = {
+    current,
+    problem,
+    loading,
+    online,
+    installed,
+    offlineState,
+    offlineLabel: labelForOffline(offlineState),
+    paused,
+  }
   listeners.forEach((fn) => fn())
 }
 export const useWallet = () => useSyncExternalStore(subscribe, () => snapshot)
@@ -135,11 +166,52 @@ export async function init() {
         current = await db.get('wallet', 'main')
         emit()
       }
-    if ('serviceWorker' in navigator)
-      void navigator.serviceWorker.ready.then(() => {
+    if ('serviceWorker' in navigator && isSecureContext) {
+      const checkOffline = async () => {
+        try {
+          const reg = await navigator.serviceWorker.getRegistration()
+          const cacheNames = 'caches' in window ? await caches.keys() : []
+          const hasCache = cacheNames.some((n) => n.includes('workbox') || n.includes('pulso'))
+          if (navigator.serviceWorker.controller || (reg?.active && hasCache)) {
+            installed = true
+            offlineState = 'ready'
+            emit()
+            return true
+          }
+          if (reg?.active) {
+            installed = true
+            offlineState = 'ready'
+            emit()
+            return true
+          }
+        } catch {
+          // Ignore service worker inspection errors in restricted contexts.
+        }
+        return false
+      }
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
         installed = true
+        offlineState = 'ready'
         emit()
       })
+      void checkOffline()
+      void navigator.serviceWorker.ready.then(() => {
+        installed = true
+        offlineState = 'ready'
+        emit()
+      })
+      window.setTimeout(async () => {
+        if (installed) return
+        const ok = await checkOffline()
+        if (!ok) {
+          offlineState = navigator.onLine ? 'needs-reload' : 'unsupported'
+          emit()
+        }
+      }, 5000)
+    } else {
+      offlineState = 'unsupported'
+      emit()
+    }
     window.addEventListener('offline', () => {
       online = false
       emit()

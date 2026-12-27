@@ -28,12 +28,12 @@ export function Code({ data }: { data: unknown }) {
   const [copied, setCopied] = useState('')
   const text = JSON.stringify(data)
   useEffect(() => {
-    // Whole pixels per module keep dense receipts readable after scaling.
-    const size = QRCode.create(text, { errorCorrectionLevel: 'M' }).modules.size + 8
+    // Low error-correction density produces larger modules for modest phone cameras.
+    const size = QRCode.create(text, { errorCorrectionLevel: 'L' }).modules.size + 8
     void QRCode.toCanvas(ref.current, text, {
       scale: Math.max(4, Math.round(820 / size)),
       margin: 4,
-      errorCorrectionLevel: 'M',
+      errorCorrectionLevel: 'L',
       color: { dark: '#0c2017' },
     })
   }, [text])
@@ -41,7 +41,8 @@ export function Code({ data }: { data: unknown }) {
     <div className="code">
       <canvas ref={ref} aria-label="Código QR" role="img" />
       <button
-        className="textBtn"
+        type="button"
+        className="btn outline manualCopy"
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(text)
@@ -52,7 +53,7 @@ export function Code({ data }: { data: unknown }) {
         }}
       >
         {copied === 'Código copiado' ? <Check /> : <Copy />}
-        {copied || 'Copiar código'}
+        {copied || 'Copiar código manual equivalente'}
       </button>
     </div>
   )
@@ -202,12 +203,12 @@ export function Scanner({
         />
       </label>
       <details>
-        <summary>Pegar código manualmente</summary>
+        <summary>Usar código manual equivalente (si la cámara no enfoca)</summary>
         <textarea
           value={manual}
           onChange={(e) => setManual(e.target.value)}
           aria-label="Código del QR"
-          placeholder="Pega aquí el código copiado"
+          placeholder="Pega aquí el código copiado del otro dispositivo"
         />
         <button className="btn" disabled={!manual.trim()} onClick={() => submit(manual)}>
           Leer código

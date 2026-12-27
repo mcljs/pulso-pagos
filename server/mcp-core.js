@@ -8,47 +8,44 @@ import {
   uid,
   verify,
 } from '../packages/shared/protocol.js'
-import { draft } from '../packages/shared/sms.js'
+import { SIMULATED_SENDERS, draft } from '../packages/shared/sms.js'
 import { risk, scenario } from './ledger.js'
 import {
-  VENEZUELAN_BANKS,
+  EXAMPLE_BANKS,
   findBank,
   listKeys,
   registerOrPortKey,
   resolveKey,
   resolveKeyRouting,
 } from './directory.js'
-import { probe as probeVippo } from '../api/vippo.js'
-import { getBcvRates } from './bcv.js'
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26'
 
 export const SERVER_INFO = {
   name: 'pulso-mcp',
   version: '1.0.0',
-  title: 'Pulso MCP · Pagos Resilientes y Llaves Interoperables (Venezuela)',
+  title: 'Pulso MCP (Línea futura / experimental)',
 }
 
 export const SERVER_INSTRUCTIONS = [
-  'Servidor MCP oficial de Pulso para finanzas agénticas en Venezuela.',
-  'Combina un Directorio de Llaves Interoperables (estilo Bre-B adaptado a la banca venezolana), verificación criptográfica offline (ECDSA P-256), cobros QR/sonido, borradores SMS bancarios y evaluación de riesgo.',
-  'Regla Zero-Trust: ninguna herramienta ejecuta débitos bancarios autónomos ni solicita claves temporales (OTP). El agente resuelve llaves, prepara intenciones y verifica firmas; el humano siempre autoriza el pago en su dispositivo o app de Mensajes.',
+  'Servidor MCP experimental de Pulso para interoperabilidad con asistentes y cajas.',
+  'Opera exclusivamente con datos de simulación: directorio experimental de llaves, cobros offline ECDSA P-256, borradores SMS simulados y evaluación de riesgo.',
+  'Regla Zero-Trust: ninguna herramienta ejecuta débitos bancarios, envía SMS reales ni solicita claves temporales (OTP). El usuario siempre autoriza en su dispositivo.',
 ].join(' ')
 
 const ZERO_TRUST_POLICY = {
-  model: 'Zero-Trust / Human-in-the-Loop',
+  model: 'Zero-Trust / Human-in-the-Loop (Línea futura experimental)',
   guarantees: [
-    'Ninguna herramienta MCP ejecuta débitos automáticos ni custodia fondos bancarios.',
+    'Ninguna herramienta MCP ejecuta débitos automáticos, envía SMS reales ni custodia fondos.',
     'Las intenciones de cobro (C1) vencen en 15 minutos y requieren firma ECDSA P-256 del dispositivo del comprador.',
-    'Los borradores SMS para Banesco (2846) y Mercantil (24024) jamás solicitan ni almacenan claves temporales (OTP).',
-    'El directorio de llaves devuelve titulares, teléfonos y documentos enmascarados para prevenir errores y filtración de PII.',
-    'Las firmas verifican criptográficamente el monto, el comercio y el nonce único, bloqueando captures falsos y ataques de repetición.',
+    'Las vistas previas de respaldo SMS son puramente ilustrativas y jamás solicitan claves temporales (OTP).',
+    'El directorio experimental devuelve datos sintéticos enmascarados.',
+    'La verificación criptográfica comprueba monto, comercio y nonce único, rechazando comprobantes reutilizados.',
   ],
-  regulatoryAlignment: {
-    country: 'Venezuela',
-    framework: ['BCV (Pago Móvil Interbancario)', 'SUDEBAN Resolución N.° 001-21 (ITFB)'],
+  pilotScope: {
+    status: 'Experimental / fuera del flujo principal de demostración',
     productionPath:
-      'Integración como SDK/módulo emisor dentro de un banco aliado (banca pública o privada) sobre rieles Suiche 7B / Conexus.',
+      'Integración prevista únicamente mediante piloto autorizado junto a una entidad financiera aliada.',
   },
 }
 
@@ -61,15 +58,12 @@ const PROTOCOL_SPEC = {
     storage: 'Web Crypto API (claves privadas no exportables en IndexedDB)',
   },
   transports: [
-    { id: 'qr', description: 'Códigos QR compactos JSON-array (< 450 bytes)' },
+    { id: 'qr', description: 'Códigos QR compactos JSON-array con corrección optimizada' },
     {
       id: 'audio',
-      description: 'Transmisión acústica ggwave (48 kHz) con cifrado ECDH P-256 + AES-GCM para cobros diferidos',
+      description: 'Transmisión acústica ggwave (48 kHz) con cifrado ECDH P-256 + AES-GCM en cobros diferidos',
     },
-    {
-      id: 'sms',
-      description: 'Borradores oficiales Pago Móvil SMS (BDV 2661 / Banesco 2846 / Mercantil 24024)',
-    },
+    { id: 'sms_simulado', description: 'Simulación ilustrativa de canal de respaldo por texto (sin envío real)' },
   ],
   messages: {
     C1: ['C1', 'nonce(16)', 'merchantId(16)', 'merchantName(1..30)', 'amountCents(int)', 'issuedAtMs'],
@@ -111,7 +105,7 @@ function parseAmountToCents(amountBs) {
   }
   const clean = String(amountBs ?? '').trim().replace(',', '.')
   if (!/^\d{1,6}(\.\d{1,2})?$/.test(clean)) {
-    throw new Error('Escribe el monto en bolívares con hasta 2 decimales (ej. 125.50).')
+    throw new Error('Escribe el monto en bolívares con hasta 2 decimales (ej. 125.00).')
   }
   return Math.round(Number(clean) * 100)
 }
@@ -119,15 +113,15 @@ function parseAmountToCents(amountBs) {
 export const TOOLS = [
   {
     name: 'pulso_resolve_key',
-    title: 'Resolver Llave Pulso (estilo Bre-B Venezuela)',
+    title: 'Resolver llave de ejemplo (experimental)',
     description:
-      'Resuelve una llave única (@alias, teléfono 04xx, cédula/RIF o correo) hacia su banco venezolano destino, devolviendo el titular enmascarado y los canales disponibles antes de pagar.',
+      'Resuelve una llave sintética de demostración (@cafe-ejemplo, @comercio-demo) hacia un banco aliado ilustrativo con titular enmascarado.',
     inputSchema: {
       type: 'object',
       properties: {
         key: {
           type: 'string',
-          description: 'Llave Pulso a consultar. Ejemplos: @cafeavila, @areperacentral, 04141234567',
+          description: 'Llave de demostración a consultar. Ejemplos: @cafe-ejemplo, @comercio-demo',
         },
       },
       required: ['key'],
@@ -137,18 +131,18 @@ export const TOOLS = [
   },
   {
     name: 'pulso_register_key',
-    title: 'Registrar o portar Llave Pulso',
+    title: 'Registrar o portar llave de ejemplo',
     description:
-      'Registra una nueva Llave Pulso o ejecuta portabilidad bancaria (cambia el banco receptor conservando el mismo @alias, teléfono o documento).',
+      'Registra una llave experimental o simula portabilidad entre bancos aliados de ejemplo (0001 a 0004).',
     inputSchema: {
       type: 'object',
       properties: {
-        key: { type: 'string', description: 'Llave a registrar o portar (ej. @mipanaderia)' },
-        holder: { type: 'string', description: 'Nombre del titular o comercio (2 a 40 caracteres)' },
-        bankCode: { type: 'string', description: 'Código SUDEBAN de 4 dígitos (ej. 0102, 0105, 0134, 0191)' },
-        phone: { type: 'string', description: 'Teléfono afiliado de 11 dígitos iniciando en 04' },
-        documentType: { type: 'string', enum: ['V', 'E', 'J'], description: 'Tipo de documento' },
-        documentId: { type: 'string', description: 'Número de cédula o RIF (5 a 10 dígitos)' },
+        key: { type: 'string', description: 'Llave de ejemplo (ej. @tienda-demo)' },
+        holder: { type: 'string', description: 'Nombre ilustrativo del comercio (2 a 40 caracteres)' },
+        bankCode: { type: 'string', description: 'Código ilustrativo de 4 dígitos (0001 a 0004)' },
+        phone: { type: 'string', description: 'Teléfono de prueba (11 dígitos iniciando en 04)' },
+        documentType: { type: 'string', enum: ['V', 'E', 'J'], description: 'Tipo de documento de ejemplo' },
+        documentId: { type: 'string', description: 'Número de ejemplo (5 a 10 dígitos)' },
       },
       required: ['key', 'holder', 'bankCode', 'phone', 'documentType', 'documentId'],
       additionalProperties: false,
@@ -157,41 +151,36 @@ export const TOOLS = [
   },
   {
     name: 'pulso_list_banks',
-    title: 'Listar bancos de Venezuela',
-    description:
-      'Lista los bancos venezolanos con código SUDEBAN de 4 dígitos y soporte de Pago Móvil por SMS. Opcionalmente consulta el sandbox público de ViPPO.',
+    title: 'Listar bancos aliados de ejemplo',
+    description: 'Lista las entidades financieras ilustrativas usadas en la simulación (sin afiliación real).',
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Filtro opcional por nombre o código (ej. Banesco, 0102)' },
+        query: { type: 'string', description: 'Filtro opcional por nombre o código (ej. 0001)' },
         onlySmsSupported: {
           type: 'boolean',
-          description: 'Si es true, filtra solo los bancos con formateo oficial SMS en Pulso.',
-        },
-        liveVippo: {
-          type: 'boolean',
-          description: 'Si es true, consulta también el catálogo en vivo del sandbox público de ViPPO.',
+          description: 'Si es true, filtra las entidades con vista previa SMS simulada.',
         },
       },
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'pulso_create_charge_intent',
     title: 'Crear intención de cobro offline (C1)',
     description:
-      'Genera una orden de cobro Pulso C1 válida por 15 minutos (lista para QR o transmisión acústica ggwave). No debita dinero: el comprador debe revisar y firmar en su dispositivo.',
+      'Genera una orden de cobro de prueba Pulso C1 válida por 15 minutos (lista para QR o sonido). No debita dinero: requiere firma humana en el dispositivo.',
     inputSchema: {
       type: 'object',
       properties: {
         merchantName: {
           type: 'string',
-          description: 'Nombre del comercio (1 a 30 caracteres). Si pasas merchantKey, se resuelve automáticamente.',
+          description: 'Nombre del comercio de prueba (1 a 30 caracteres).',
         },
         merchantKey: {
           type: 'string',
-          description: 'Llave Pulso opcional del comercio (ej. @cafeavila) para enriquecer el cobro.',
+          description: 'Llave experimental opcional (ej. @cafe-ejemplo).',
         },
         merchantId: {
           type: 'string',
@@ -199,7 +188,7 @@ export const TOOLS = [
         },
         amountBs: {
           type: ['number', 'string'],
-          description: 'Monto a cobrar en bolívares (entre 0.01 y 2000.00).',
+          description: 'Monto de prueba en bolívares (entre 0.01 y 2000.00).',
         },
       },
       required: ['amountBs'],
@@ -211,19 +200,15 @@ export const TOOLS = [
     name: 'pulso_verify_offline_receipt',
     title: 'Verificar comprobante firmado offline (P1)',
     description:
-      'Verifica criptográficamente un comprobante P1 de Pulso (firma ECDSA P-256 del comprador + certificado B1 del emisor + vigencia + límite + correspondencia con cobro C1). Detecta captures falsos o alterados.',
+      'Verifica criptográficamente un comprobante P1 de Pulso (ECDSA P-256 + certificado B1 + vigencia + límite + correspondencia con cobro C1).',
     inputSchema: {
       type: 'object',
       properties: {
-        receipt: {
-          description: 'Comprobante P1 como JSON string o arreglo.',
-        },
-        expectedCharge: {
-          description: 'Cobro C1 esperado (opcional, como JSON string o arreglo) para validar que no sea un pago reutilizado.',
-        },
+        receipt: { description: 'Comprobante P1 como JSON string o arreglo.' },
+        expectedCharge: { description: 'Cobro C1 esperado (opcional) para comprobar unicidad.' },
         issuerPublicKey: {
           type: 'string',
-          description: 'Clave pública del emisor (87 chars). Si se omite, usa el emisor activo del servidor Pulso.',
+          description: 'Clave pública del emisor (87 chars). Si se omite, usa el emisor de prueba activo.',
         },
       },
       required: ['receipt'],
@@ -233,31 +218,27 @@ export const TOOLS = [
   },
   {
     name: 'pulso_prepare_sms_draft',
-    title: 'Preparar borrador de Pago Móvil por SMS',
+    title: 'Simular borrador de respaldo SMS',
     description:
-      'Construye el texto oficial de Pago Móvil por SMS para Banco de Venezuela (2661), Banesco (2846) o Mercantil (24024), sin manejar OTP ni ejecutar el envío. Puede resolver el destino automáticamente desde una Llave Pulso.',
+      'Genera una vista previa simulada de respaldo SMS usando bancos aliados de ejemplo. No envía mensajes ni mueve dinero real.',
     inputSchema: {
       type: 'object',
       properties: {
-        sender: {
-          type: 'string',
-          enum: ['Banco de Venezuela', 'Banesco', 'Mercantil'],
-          description: 'Banco emisor del cliente',
-        },
+        sender: { type: 'string', enum: SIMULATED_SENDERS, description: 'Banco aliado de ejemplo' },
         recipientKey: {
           type: 'string',
-          description: 'Llave Pulso destino (ej. @cafeavila). Si se indica, completa banco, teléfono y documento automáticamente.',
+          description: 'Llave de ejemplo destino (ej. @cafe-ejemplo).',
         },
-        bank: { type: 'string', description: 'Código de 4 dígitos del banco destino (ej. 0102)' },
-        phone: { type: 'string', description: 'Teléfono destino (11 dígitos iniciando en 04)' },
-        documentType: { type: 'string', enum: ['V', 'E', 'J'], description: 'Tipo de documento destino' },
-        documentId: { type: 'string', description: 'Número de documento destino' },
-        amount: { type: 'string', description: 'Monto en Bs (ej. 125,50 para BDV/Banesco o 125 para Mercantil)' },
-        owner: { type: 'string', description: 'Solo Mercantil: cédula del pagador con letra (ej. V12345678)' },
+        bank: { type: 'string', description: 'Código ilustrativo de 4 dígitos (0001 a 0004)' },
+        phone: { type: 'string', description: 'Teléfono de prueba (11 dígitos iniciando en 04)' },
+        documentType: { type: 'string', enum: ['V', 'E', 'J'], description: 'Tipo de documento de ejemplo' },
+        documentId: { type: 'string', description: 'Número de ejemplo' },
+        amount: { type: 'string', description: 'Monto de prueba en Bs (ej. 125,00)' },
+        owner: { type: 'string', description: 'Solo Banco Aliado C: documento de ejemplo con letra' },
         account: {
           type: 'string',
           enum: ['CA1', 'CA2', 'CC1', 'CC2'],
-          description: 'Solo Mercantil: cuenta a debitar (CA1/CA2/CC1/CC2)',
+          description: 'Solo Banco Aliado C: cuenta de ejemplo',
         },
       },
       required: ['sender', 'amount'],
@@ -266,34 +247,15 @@ export const TOOLS = [
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
-    name: 'pulso_bcv_rate',
-    title: 'Consultar tasa oficial BCV (USD/EUR) y convertir montos',
-    description:
-      'Consulta en vivo la tasa oficial del Banco Central de Venezuela (USD y EUR) y convierte opcionalmente un monto en USD, EUR o VES para preparar cobros exactos.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        amount: { type: 'number', exclusiveMinimum: 0, description: 'Monto opcional a convertir' },
-        currency: {
-          type: 'string',
-          enum: ['USD', 'EUR', 'VES'],
-          description: 'Moneda de entrada si indicas amount (por defecto USD)',
-        },
-      },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-  },
-  {
     name: 'pulso_calculate_risk_limit',
-    title: 'Calcular límite offline y riesgo actuarial',
+    title: 'Calcular límite offline y riesgo simulado',
     description:
-      'Calcula el cupo máximo offline recomendado, la comisión dinámica (1,0% o 0,5%) y la exposición al fondo de garantía según el historial de pagos liquidados.',
+      'Calcula el cupo máximo offline de prueba, la comisión simulada (1,0% o 0,5%) y la exposición al fondo de garantía.',
     inputSchema: {
       type: 'object',
       properties: {
-        settledCount: { type: 'integer', minimum: 0, description: 'Número de pagos offline liquidados sin incidencias' },
-        blocked: { type: 'boolean', description: 'Indica si la billetera tiene bloqueo por doble gasto' },
+        settledCount: { type: 'integer', minimum: 0, description: 'Pagos de prueba liquidados sin incidencias' },
+        blocked: { type: 'boolean', description: 'Indica si la billetera de prueba está bloqueada' },
       },
       required: ['settledCount'],
       additionalProperties: false,
@@ -304,7 +266,7 @@ export const TOOLS = [
     name: 'pulso_simulate_double_spend',
     title: 'Simular detección criptográfica de doble gasto',
     description:
-      'Ejecuta una simulación real con claves ECDSA P-256 frescas donde un comprador intenta gastar Bs 1.500 y Bs 800 sobre un cupo de Bs 2.000, mostrando el bloqueo y la cobertura del fondo de garantía.',
+      'Ejecuta una simulación aislada con claves ECDSA P-256 frescas donde dos comercios presentan pagos que superan el saldo reservado, mostrando el bloqueo y la cobertura del fondo de prueba.',
     inputSchema: {
       type: 'object',
       properties: {},
@@ -313,22 +275,10 @@ export const TOOLS = [
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
-    name: 'pulso_validate_vippo_sandbox',
-    title: 'Consultar entorno sandbox bancario ViPPO',
-    description:
-      'Consulta en vivo el entorno público de integración de ViPPO (catálogo bancario, cuentas de prueba BDV y prueba de validación de referencia Banesco).',
-    inputSchema: {
-      type: 'object',
-      properties: {},
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-  },
-  {
     name: 'pulso_security_policy',
-    title: 'Consultar política Zero-Trust y marco regulatorio',
+    title: 'Consultar política Zero-Trust de Pulso',
     description:
-      'Devuelve las garantías de ciberseguridad para agentes IA (Human-in-the-Loop, anti prompt-injection) y la alineación con BCV y SUDEBAN (Resolución 001-21).',
+      'Devuelve las garantías de seguridad Zero-Trust / Human-in-the-Loop y el alcance experimental del servidor MCP.',
     inputSchema: {
       type: 'object',
       properties: {},
@@ -340,33 +290,27 @@ export const TOOLS = [
 
 export const RESOURCES = [
   {
-    uri: 'pulso://banks/venezuela',
-    name: 'Bancos de Venezuela (SUDEBAN)',
-    description: 'Catálogo estructurado de bancos venezolanos con códigos de 4 dígitos y soporte SMS.',
+    uri: 'pulso://banks/examples',
+    name: 'Bancos aliados de ejemplo (simulación)',
+    description: 'Catálogo ilustrativo de entidades financieras de prueba sin afiliación real.',
     mimeType: 'application/json',
   },
   {
     uri: 'pulso://directory/keys',
-    name: 'Directorio de Llaves Pulso (enmascarado)',
-    description: 'Listado público enmascarado de Llaves Pulso registradas para resolución tipo Bre-B.',
+    name: 'Directorio experimental de Llaves Pulso',
+    description: 'Listado sintético y enmascarado de llaves de demostración.',
     mimeType: 'application/json',
   },
   {
     uri: 'pulso://protocol/spec',
     name: 'Especificación del Protocolo Pulso',
-    description: 'Esquema criptográfico ECDSA P-256, mensajes C1/B1/P1, QR, sonido ggwave y ventanas de liquidación.',
+    description: 'Esquema criptográfico ECDSA P-256, mensajes C1/B1/P1, QR, sonido y ventanas de liquidación.',
     mimeType: 'application/json',
   },
   {
     uri: 'pulso://security/zero-trust',
-    name: 'Política Zero-Trust y Cumplimiento Venezuela',
-    description: 'Controles de seguridad para agentes IA y alineación con BCV y SUDEBAN Res. 001-21.',
-    mimeType: 'application/json',
-  },
-  {
-    uri: 'pulso://rates/bcv',
-    name: 'Tasa oficial BCV (USD y EUR)',
-    description: 'Tipo de cambio oficial del Banco Central de Venezuela actualizado en tiempo real.',
+    name: 'Política Zero-Trust de la demostración',
+    description: 'Controles de seguridad para agentes y separación estricta entre simulación y piloto.',
     mimeType: 'application/json',
   },
 ]
@@ -374,36 +318,31 @@ export const RESOURCES = [
 export const PROMPTS = [
   {
     name: 'cobrar_comercio',
-    description: 'Flujo para que un agente de comercio cobre con Llave Pulso y verifique firmas sin aceptar captures.',
+    description: 'Flujo de demostración para generar una intención C1 y verificar la firma P1 sin aceptar capturas.',
     arguments: [
-      { name: 'llave', description: 'Llave Pulso del comercio (ej. @cafeavila)', required: true },
-      { name: 'monto_bs', description: 'Monto a cobrar en bolívares (ej. 125.00)', required: true },
+      { name: 'llave', description: 'Llave de ejemplo (ej. @cafe-ejemplo)', required: true },
+      { name: 'monto_bs', description: 'Monto de prueba en bolívares (ej. 125.00)', required: true },
     ],
   },
   {
     name: 'conciliar_sin_internet',
-    description: 'Decide el canal resiliente óptimo según conectividad (QR offline, sonido ggwave o SMS Banesco/Mercantil).',
+    description: 'Explica el canal de demostración según conectividad (QR offline, sonido o simulación SMS).',
     arguments: [
       { name: 'conectividad', description: 'Estado actual: sin_senal | solo_sms | con_datos', required: true },
     ],
   },
   {
     name: 'auditar_riesgo_offline',
-    description: 'Audita límites offline, comisión dinámica y resiliencia ante doble gasto con simulación criptográfica.',
+    description: 'Audita límites de prueba, comisión simulada y detección de doble gasto con simulación criptográfica.',
     arguments: [
-      { name: 'pagos_previos', description: 'Cantidad de pagos liquidados sin incidencias del usuario', required: false },
+      { name: 'pagos_previos', description: 'Cantidad de pagos de prueba liquidados sin incidencias', required: false },
     ],
   },
 ]
 
 function toolOk(summary, data) {
   return {
-    content: [
-      {
-        type: 'text',
-        text: `${summary}\n\n${JSON.stringify(data, null, 2)}`,
-      },
-    ],
+    content: [{ type: 'text', text: `${summary}\n\n${JSON.stringify(data, null, 2)}` }],
     structuredContent: data,
     isError: false,
   }
@@ -422,11 +361,11 @@ async function executeTool(name, args = {}) {
       const result = resolveKey(args.key)
       if (!result) {
         return toolErr(
-          `No existe la llave "${args.key}" en el directorio. Prueba @cafeavila, @areperacentral, @farmaciabolivar o 04141234567, o regístrala con pulso_register_key.`,
+          `No existe la llave "${args.key}" en el directorio experimental. Prueba @cafe-ejemplo, @comercio-demo o @abasto-ejemplo.`,
         )
       }
       return toolOk(
-        `Llave ${result.key} resuelta: ${result.holderMasked} · ${result.bank.name} (${result.bank.code}).`,
+        `Llave de ejemplo ${result.key} resuelta: ${result.holderMasked} · ${result.bank.name} (${result.bank.code}).`,
         result,
       )
     }
@@ -440,14 +379,14 @@ async function executeTool(name, args = {}) {
             ? 'actualizada'
             : 'registrada'
       return toolOk(
-        `Llave ${result.entry.key} ${verb} (${result.entry.holderMasked} · ${result.entry.bank.name}).`,
+        `Llave experimental ${result.entry.key} ${verb} (${result.entry.holderMasked} · ${result.entry.bank.name}).`,
         result,
       )
     }
 
     case 'pulso_list_banks': {
       const q = String(args.query ?? '').trim().toLowerCase()
-      let banks = VENEZUELAN_BANKS
+      let banks = EXAMPLE_BANKS
       if (q) {
         banks = banks.filter(
           (b) =>
@@ -457,18 +396,10 @@ async function executeTool(name, args = {}) {
         )
       }
       if (args.onlySmsSupported) banks = banks.filter((b) => Boolean(b.sms))
-      let vippo = null
-      if (args.liveVippo) {
-        try {
-          vippo = await probeVippo()
-        } catch {
-          vippo = { error: 'Sandbox ViPPO temporalmente no disponible.' }
-        }
-      }
-      return toolOk(`Catálogo bancario venezolano (${banks.length} entidades).`, {
+      return toolOk(`Entidades de ejemplo para simulación (${banks.length}).`, {
         count: banks.length,
+        simulated: true,
         banks,
-        ...(vippo ? { liveVippo: vippo } : {}),
       })
     }
 
@@ -477,13 +408,14 @@ async function executeTool(name, args = {}) {
       let resolved = null
       if (args.merchantKey) {
         resolved = resolveKey(args.merchantKey)
-        if (!resolved) return toolErr(`Llave de comercio "${args.merchantKey}" no encontrada.`)
+        if (!resolved) return toolErr(`Llave de ejemplo "${args.merchantKey}" no encontrada.`)
       }
-      const merchantName = String(args.merchantName ?? resolved?.key ?? 'Comercio Pulso').trim()
+      const merchantName = String(args.merchantName ?? resolved?.key ?? 'Comercio Ejemplo').trim()
       const merchantId = args.merchantId ? String(args.merchantId) : uid()
       const charge = request(merchantId, merchantName.slice(0, 30), cents)
       const expiresAt = new Date(charge[5] + TTL).toISOString()
       const data = {
+        simulated: true,
         charge,
         qrPayload: JSON.stringify(charge),
         chargeId: charge[1],
@@ -497,7 +429,7 @@ async function executeTool(name, args = {}) {
         ...(resolved ? { resolvedKey: resolved } : {}),
       }
       return toolOk(
-        `Intención de cobro ${charge[1]} creada por ${data.amountFormatted} para ${charge[3]} (válida 15 min; requiere firma humana).`,
+        `Intención de cobro de prueba ${charge[1]} creada por ${data.amountFormatted} para ${charge[3]} (válida 15 min; requiere firma humana).`,
         data,
       )
     }
@@ -512,13 +444,14 @@ async function executeTool(name, args = {}) {
             : args.expectedCharge
       const issuer = args.issuerPublicKey || defaultIssuerPublicKey()
       if (!issuer) {
-        return toolErr('Falta issuerPublicKey y no se encontró clave de emisor local.')
+        return toolErr('Falta issuerPublicKey y no se encontró clave de emisor de prueba.')
       }
       try {
         const verified = await verify(payment, issuer, expected)
         const [, q, cert, signedAt] = verified
         const data = {
           valid: true,
+          simulated: true,
           antiReplayChecked: Boolean(expected),
           chargeId: q[1],
           merchantId: q[2],
@@ -531,7 +464,7 @@ async function executeTool(name, args = {}) {
           algorithm: 'ECDSA P-256 / SHA-256',
         }
         return toolOk(
-          `Comprobante criptográfico VÁLIDO por ${data.amountFormatted} para ${data.merchantName} (cobro ${data.chargeId}).`,
+          `Comprobante criptográfico de prueba VÁLIDO por ${data.amountFormatted} para ${data.merchantName} (cobro ${data.chargeId}).`,
           data,
         )
       } catch (err) {
@@ -551,7 +484,7 @@ async function executeTool(name, args = {}) {
       if (args.recipientKey) {
         resolved = resolveKeyRouting(args.recipientKey)
         if (!resolved) {
-          return toolErr(`Llave destino "${args.recipientKey}" no encontrada en el directorio.`)
+          return toolErr(`Llave de ejemplo "${args.recipientKey}" no encontrada en el directorio.`)
         }
         bank = bank ?? resolved.routing.bank
         phone = phone ?? resolved.routing.phone
@@ -570,49 +503,17 @@ async function executeTool(name, args = {}) {
       })
       const bankInfo = findBank(bank)
       const data = {
+        simulated: true,
         sender: args.sender,
         to: sms.to,
         text: sms.text,
-        smsUri: `sms:${sms.to}?&body=${encodeURIComponent(sms.text)}`,
         destinationBank: bankInfo ? `${bankInfo.name} (${bankInfo.code})` : bank,
         ...(resolved ? { recipientMasked: resolved.holderMasked, recipientKey: resolved.key } : {}),
         humanApprovalRequired: true,
         securityNote:
-          'Borrador preparado localmente. Pulso nunca envía SMS automáticamente ni solicita claves temporales (OTP).',
+          'Esto es una simulación. No se enviará ningún SMS ni se moverá dinero real.',
       }
-      return toolOk(`Borrador SMS listo para ${args.sender} (número corto ${sms.to}).`, data)
-    }
-
-    case 'pulso_bcv_rate': {
-      const rates = await getBcvRates()
-      let conversion = null
-      if (args.amount !== undefined) {
-        const amt = Number(args.amount)
-        if (!Number.isFinite(amt) || amt <= 0) return toolErr('Indica un monto positivo para convertir.')
-        const currency = String(args.currency ?? 'USD').toUpperCase()
-        if (currency === 'USD') {
-          const ves = Math.round(amt * rates.usd * 100) / 100
-          conversion = { from: `${amt} USD`, toVes: ves, formattedVes: formatBs(Math.round(ves * 100)) }
-        } else if (currency === 'EUR') {
-          if (!rates.eur) return toolErr('Tasa EUR no disponible en este momento.')
-          const ves = Math.round(amt * rates.eur * 100) / 100
-          conversion = { from: `${amt} EUR`, toVes: ves, formattedVes: formatBs(Math.round(ves * 100)) }
-        } else if (currency === 'VES') {
-          const usd = Math.round((amt / rates.usd) * 100) / 100
-          const eur = rates.eur ? Math.round((amt / rates.eur) * 100) / 100 : null
-          conversion = { from: formatBs(Math.round(amt * 100)), toUsd: usd, toEur: eur }
-        } else {
-          return toolErr('Moneda no soportada. Usa USD, EUR o VES.')
-        }
-      }
-      const data = { ...rates, ...(conversion ? { conversion } : {}) }
-      const note = conversion
-        ? ` Conversión: ${conversion.from} → ${conversion.formattedVes ?? `$${conversion.toUsd} USD`}.`
-        : ''
-      return toolOk(
-        `Tasa oficial BCV: 1 USD = Bs ${rates.usd.toFixed(2)}${rates.eur ? ` · 1 EUR = Bs ${rates.eur.toFixed(2)}` : ''}.${note}`,
-        data,
-      )
+      return toolOk(`Vista previa SMS simulada para ${args.sender} (${sms.to}).`, data)
     }
 
     case 'pulso_calculate_risk_limit': {
@@ -623,6 +524,7 @@ async function executeTool(name, args = {}) {
       const blocked = Boolean(args.blocked)
       const score = risk({ count, blocked })
       const data = {
+        simulated: true,
         settledCount: count,
         blocked,
         offlineLimitCents: score.limit,
@@ -634,7 +536,7 @@ async function executeTool(name, args = {}) {
         tier: blocked ? 'Bloqueada por doble gasto' : count >= 5 ? 'Frecuente (comisión reducida)' : 'Estándar',
       }
       return toolOk(
-        `Evaluación de riesgo: cupo ${data.offlineLimitFormatted}, comisión ${data.feePercent} (${data.tier}).`,
+        `Evaluación de riesgo simulada: cupo ${data.offlineLimitFormatted}, comisión ${data.feePercent} (${data.tier}).`,
         data,
       )
     }
@@ -642,11 +544,12 @@ async function executeTool(name, args = {}) {
     case 'pulso_simulate_double_spend': {
       const result = await scenario()
       const data = {
+        simulated: true,
         ...result,
         claimsFormatted: formatBs(result.claims),
         fundRemainingFormatted: formatBs(result.fund),
         summary:
-          'Sobre un cupo de Bs 2.000,00, el primer comercio cobró Bs 1.500,00 (liquidado) y un segundo comercio presentó Bs 800,00 (detectado como doble gasto, billetera bloqueada y cubierto por el fondo).',
+          'En esta simulación, sobre un cupo de Bs 2.000,00 el primer comercio cobró Bs 1.500,00 (liquidado) y un segundo comercio presentó Bs 800,00 (detectado al sincronizar, billetera bloqueada y cubierto por el fondo de prueba).',
       }
       return toolOk(
         `Simulación criptográfica completada: outcomes=${result.outcomes.join(', ')}, bloqueada=${result.blocked}, fondo restante=${data.fundRemainingFormatted}.`,
@@ -654,16 +557,8 @@ async function executeTool(name, args = {}) {
       )
     }
 
-    case 'pulso_validate_vippo_sandbox': {
-      const result = await probeVippo()
-      return toolOk(
-        `Consulta en vivo a ViPPO Sandbox completada (${result.catalog?.count ?? 0} bancos en catálogo).`,
-        result,
-      )
-    }
-
     case 'pulso_security_policy':
-      return toolOk('Política Zero-Trust / Human-in-the-Loop y marco regulatorio de Pulso.', ZERO_TRUST_POLICY)
+      return toolOk('Política Zero-Trust / Human-in-the-Loop de Pulso.', ZERO_TRUST_POLICY)
 
     default:
       throw Object.assign(new Error(`Herramienta desconocida: ${name}`), { code: -32601 })
@@ -671,21 +566,9 @@ async function executeTool(name, args = {}) {
 }
 
 async function readResource(uri) {
-  if (uri === 'pulso://rates/bcv') {
-    const rates = await getBcvRates()
-    return {
-      contents: [
-        {
-          uri,
-          mimeType: 'application/json',
-          text: JSON.stringify(rates, null, 2),
-        },
-      ],
-    }
-  }
   const map = {
-    'pulso://banks/venezuela': { count: VENEZUELAN_BANKS.length, banks: VENEZUELAN_BANKS },
-    'pulso://directory/keys': { count: listKeys().length, keys: listKeys() },
+    'pulso://banks/examples': { simulated: true, count: EXAMPLE_BANKS.length, banks: EXAMPLE_BANKS },
+    'pulso://directory/keys': { simulated: true, count: listKeys().length, keys: listKeys() },
     'pulso://protocol/spec': { ...PROTOCOL_SPEC, activeIssuerPublicKey: defaultIssuerPublicKey() },
     'pulso://security/zero-trust': ZERO_TRUST_POLICY,
   }
@@ -706,16 +589,16 @@ async function readResource(uri) {
 function getPrompt(name, args = {}) {
   switch (name) {
     case 'cobrar_comercio': {
-      const llave = args.llave || '@cafeavila'
+      const llave = args.llave || '@cafe-ejemplo'
       const monto = args.monto_bs || '125.00'
       return {
-        description: 'Flujo seguro de cobro para comercio con Llave Pulso y verificación criptográfica.',
+        description: 'Flujo de demostración para generar una intención C1 y verificar firmas P1.',
         messages: [
           {
             role: 'user',
             content: {
               type: 'text',
-              text: `Resuelve la llave ${llave} con pulso_resolve_key, genera una intención de cobro C1 por Bs ${monto} con pulso_create_charge_intent y explica al comercio que jamás debe aceptar captures: debe validar la firma P1 con pulso_verify_offline_receipt.`,
+              text: `Resuelve la llave de ejemplo ${llave} con pulso_resolve_key, genera una intención de cobro C1 por Bs ${monto} con pulso_create_charge_intent y verifica cualquier comprobante P1 con pulso_verify_offline_receipt sin aceptar capturas.`,
             },
           },
         ],
@@ -724,13 +607,13 @@ function getPrompt(name, args = {}) {
     case 'conciliar_sin_internet': {
       const estado = args.conectividad || 'sin_senal'
       return {
-        description: 'Selección del canal resiliente de Pulso según estado de red.',
+        description: 'Explica el flujo de demostración según conectividad.',
         messages: [
           {
             role: 'user',
             content: {
               type: 'text',
-              text: `El comercio tiene conectividad "${estado}". Recomienda el canal óptimo de Pulso: sin_senal -> QR o sonido ggwave con firma P1/vales; solo_sms -> pulso_prepare_sms_draft para Banesco (2846) o Mercantil (24024); con_datos -> sincronización y validación bancaria (pulso_validate_vippo_sandbox).`,
+              text: `El comercio tiene conectividad "${estado}". Recomienda el flujo de demostración de Pulso: sin_senal -> QR o sonido ggwave con firma P1/vales; solo_sms -> vista previa simulada pulso_prepare_sms_draft (sin envío real); con_datos -> sincronización con el banco de prueba.`,
             },
           },
         ],
@@ -739,7 +622,7 @@ function getPrompt(name, args = {}) {
     case 'auditar_riesgo_offline': {
       const prev = args.pagos_previos ?? '0'
       return {
-        description: 'Auditoría de límites offline y resiliencia frente a doble gasto.',
+        description: 'Auditoría de límites de prueba y detección de doble gasto.',
         messages: [
           {
             role: 'user',
@@ -767,7 +650,6 @@ export async function handleMcpRequest(message) {
 
   const { id, method, params } = message
 
-  // JSON-RPC notifications have no id and expect no response body.
   if (id === undefined && method.startsWith('notifications/')) {
     return null
   }
@@ -852,6 +734,7 @@ export function serverMetadata() {
   return {
     ...SERVER_INFO,
     protocolVersion: MCP_PROTOCOL_VERSION,
+    experimental: true,
     transport: 'streamable-http',
     endpoint: '/api/mcp',
     stdioCommand: 'node mcp/server.js',

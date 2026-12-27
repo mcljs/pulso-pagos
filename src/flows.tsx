@@ -32,7 +32,6 @@ import {
   type Cert,
 } from '../packages/shared/protocol.js'
 import { bs, date, labels, money, time } from './format'
-import { formatUsdEquiv, useBcvRate } from './bcv'
 import { Reservation } from './reservation'
 import { Sms } from './sms'
 import { Present, ReadBank } from './bank-audio'
@@ -201,7 +200,6 @@ function ReceiptStatusNote({ e }: { e: Entry }) {
 
 function Receipt({ entry }: { entry: Entry }) {
   const { current: w } = useWallet()
-  const bcv = useBcvRate()
   const [copied, setCopied] = useState(false)
   const e =
     w!.entries.find(
@@ -209,13 +207,12 @@ function Receipt({ entry }: { entry: Entry }) {
     ) ?? entry
   const incoming = e.direction === 'in',
     q = e.payment[1]
-  const equiv = formatUsdEquiv(q[4], bcv)
 
   async function copySummary() {
     const lines = [
-      'Pulso · Comprobante criptográfico (ECDSA P-256)',
+      'Pulso · Comprobante de prueba (ECDSA P-256 · sin dinero real)',
       `Comercio: ${q[3]}`,
-      `Monto: ${bs(q[4])}${equiv ? ` (${equiv})` : ''}`,
+      `Monto: ${bs(q[4])}`,
       `Referencia: ${q[1]}`,
       `Estado: ${labels[e.status]}`,
       `Fecha de firma: ${date(e.payment[3])}`,
@@ -237,10 +234,7 @@ function Receipt({ entry }: { entry: Entry }) {
         </div>
       )}
       <div className="sum">{bs(q[4])}</div>
-      <div className="center">
-        {q[3]}
-        {equiv ? ` · ${equiv}` : ''}
-      </div>
+      <div className="center">{q[3]}</div>
       {incoming ? (
         <p className="hint">
           <ShieldCheck />
@@ -265,9 +259,9 @@ function Receipt({ entry }: { entry: Entry }) {
 function HelpBody({ close }: { close: () => void }) {
   return (
     <>
-      <p>
-        El saldo y los QR son de prueba. La opción Pago Móvil por SMS prepara una orden bancaria real
-        que solo se envía desde Mensajes.
+      <p className="warn" role="note">
+        <b>Esto es una simulación.</b> Todos los saldos, códigos QR, señales de sonido y borradores
+        SMS son de prueba. No se enviará ningún SMS ni se moverá dinero real.
       </p>
       <h3>Demostración con teclado</h3>
       <p>
@@ -277,23 +271,33 @@ function HelpBody({ close }: { close: () => void }) {
       <h3>Antes de quedarte sin red</h3>
       <p>
         Abre el mismo enlace en ambos equipos. En iPhone usa Compartir → Agregar a inicio. En Android
-        abre el menú de Chrome → Instalar aplicación. Abre la app instalada con internet y reserva
-        saldo en el equipo del comprador. Espera «Lista sin internet» en el comprador y «Lista para
-        cobrar» en la caja.
+        abre el menú de Chrome → Instalar aplicación. Abre la app instalada con internet, reserva
+        saldo de prueba en el comprador y espera «Lista sin internet» (o «Lista para cobrar» en la
+        caja).
       </p>
       <h3>Con los teléfonos en modo avión</h3>
-      <p>1. El comercio toca Cobrar, escribe el monto y muestra el QR.</p>
-      <p>2. El comprador toca Pagar, escanea el cobro, confirma y muestra su QR firmado.</p>
+      <p>1. El comercio toca Cobrar, escribe el monto y muestra el QR o emite el sonido.</p>
+      <p>2. El comprador toca Pagar, lee el cobro, revisa el monto y firma localmente.</p>
       <p>
-        3. El comercio toca Verificar pago y escanea la respuesta. Solo vale para ese cobro. La
-        verificación local no garantiza que haya saldo en otros equipos.
+        3. El comercio toca Verificar pago y lee la firma del comprador. En esta simulación la firma
+        solo vale para ese cobro; la verificación local no garantiza saldo en otros equipos hasta
+        sincronizar.
       </p>
       <p>
-        Al reconectar, abre Pulso para liquidar los pagos. Si borras los datos del navegador perderás
-        tu clave y los pagos pendientes.
+        Al reconectar, abre Pulso para liquidar en el banco de prueba. Si borras los datos del
+        navegador perderás tu clave y los registros locales.
       </p>
       <a href="#/prueba" className="btn outline" onClick={close}>
         Comprobar este dispositivo
+      </a>
+      <a href="#/terminos" className="btn outline" onClick={close}>
+        Términos de uso
+      </a>
+      <a href="#/privacidad" className="btn outline" onClick={close}>
+        Política de privacidad
+      </a>
+      <a href="#/mcp" className="btn outline" onClick={close}>
+        Línea futura / experimental (MCP)
       </a>
       <a href="/presentacion/" className="btn outline" onClick={close}>
         Ver presentación y video
@@ -306,21 +310,21 @@ function HelpBody({ close }: { close: () => void }) {
 }
 
 function NetworkBody({ open, close }: { open: Open; close: () => void }) {
-  const { current, installed, paused, online, loading } = useWallet()
+  const { current, offlineLabel, paused, online, loading } = useWallet()
   const report = current?.report
   return (
     <>
       <Line label="Red del dispositivo">{online ? 'Con conexión' : 'Sin conexión'}</Line>
-      <Line label="App guardada">{installed ? 'Lista sin internet' : 'Pendiente'}</Line>
+      <Line label="Estado sin internet">{offlineLabel}</Line>
       <Line label="Última sincronización">{current?.lastSync ? date(current.lastSync) : 'Pendiente'}</Line>
       <p>
         {online
-          ? 'Para un Pago Móvil real con datos, usa tu app bancaria.'
-          : 'Sin señal, usa los QR de prueba de Pulso.'}{' '}
-        Si tienes señal celular sin datos, puedes preparar un SMS.
+          ? 'En esta demo pública todas las operaciones son simuladas y no mueven dinero real.'
+          : 'Sin señal puedes probar los cobros firmados por QR o sonido.'}{' '}
+        También puedes ver una simulación de respaldo por SMS (sin envío real).
       </p>
       <button className="btn outline" onClick={() => open({ kind: 'sms' })}>
-        Preparar Pago Móvil por SMS <ChevronRight />
+        Simular respaldo por SMS <ChevronRight />
       </button>
       <p>
         Pausa el acceso al banco de prueba para ensayar en un solo equipo. También puedes desconectar
@@ -515,7 +519,7 @@ function modalSpec(
     case 'help':
       return { title: 'Cómo usar Pulso', content: <HelpBody close={close} /> }
     case 'sms':
-      return { title: 'Pago Móvil por SMS', content: <Sms /> }
+      return { title: 'Simulación de respaldo SMS', content: <Sms /> }
     case 'network':
       return { title: 'Conexión y sincronización', content: <NetworkBody open={open} close={close} /> }
     case 'reserve':
@@ -542,7 +546,7 @@ function modalSpec(
           <>
             <p>Escanea el QR del comercio o escucha su cobro.</p>
             <button className="textBtn smsLink" onClick={() => open({ kind: 'sms' })}>
-              ¿Solo tienes señal? Preparar SMS bancario
+              Ver simulación de respaldo por SMS (sin envío real)
             </button>
             <ReadBank
               onRead={async (text) => {

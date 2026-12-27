@@ -2,14 +2,19 @@ import { openDB, type DBSchema } from 'idb'
 import { draft } from '../packages/shared/sms.js'
 import { money } from './format'
 
-export const banks = { '0102': 'Banco de Venezuela', '0105': 'Mercantil', '0134': 'Banesco' }
+export const banks = {
+  '0001': 'Banco Aliado A (ejemplo)',
+  '0002': 'Banco Aliado B (ejemplo)',
+  '0003': 'Banco Aliado C (ejemplo)',
+}
 const encoder = new TextEncoder()
-const domain = encoder.encode('Pulso/Banesco/PagoMovil/v1')
+const domain = encoder.encode('Pulso/PagoDiferido/v1')
 const curve = { name: 'ECDH', namedCurve: 'P-256' }
 export type Peer = { packet: Uint8Array; code: string }
 export type Pair = Peer & { key: CryptoKey }
 export type Request = { text: string; code: string; id: string; at: number; opened: boolean }
-const idOf = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+const idOf = (bytes: Uint8Array) =>
+  Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 async function digest(packet: Uint8Array) {
   return idOf(new Uint8Array(await crypto.subtle.digest('SHA-256', packet.slice())))
 }
@@ -55,10 +60,18 @@ export function validate(text: string) {
   if (
     !Object.hasOwn(banks, bank) ||
     !money(amount ?? '') ||
-    draft({ sender: 'Banesco', bank, phone, documentType, documentId, amount, account: '', owner: '' })
-      .text !== text
+    draft({
+      sender: 'Banco Aliado A (ejemplo)',
+      bank,
+      phone,
+      documentType,
+      documentId,
+      amount,
+      account: '',
+      owner: '',
+    }).text !== text
   )
-    throw Error('Datos de Pago Móvil inválidos.')
+    throw Error('Datos de cobro de ejemplo inválidos.')
   return { bank: bank as keyof typeof banks, phone, documentType, documentId, amount }
 }
 export async function encryptCharge(peer: Peer, text: string) {
@@ -119,7 +132,7 @@ export async function changeRequest(req: Request, action: 'save' | 'open' | 'cle
   if (action === 'clear') await tx.store.delete('pending')
   else {
     if (action === 'open' && existing?.opened)
-      throw Error('Ya se preparó este SMS. Revisa los movimientos.')
+      throw Error('Ya se registró esta simulación. Revisa tu historial local.')
     validate(req.text)
     await tx.store.put({ ...req, opened: action === 'open' }, 'pending')
   }

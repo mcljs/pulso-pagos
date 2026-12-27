@@ -116,24 +116,34 @@ test('QR malformado, sobredimensionado y montos no enteros o negativos', () => {
 })
 import { draft } from '../packages/shared/sms.js'
 const example = {
-  sender: 'Banesco',
-  bank: '0134',
-  phone: '04141234567',
+  sender: 'Banco Aliado A (ejemplo)',
+  bank: '0001',
+  phone: '04000000001',
   documentType: 'V',
   documentId: '10123456',
   amount: '300',
 }
-test('Banesco usa el formato publicado con dos decimales', () => {
-  assert.deepEqual(draft(example), { to: '2846', text: '0134 04141234567 V 10123456 300,00' })
+test('Banco Aliado A usa formato ilustrativo con dos decimales y marca simulación', () => {
+  assert.deepEqual(draft(example), {
+    simulated: true,
+    to: 'SIM-01',
+    text: '0001 04000000001 V 10123456 300,00',
+  })
   assert.match(draft({ ...example, amount: '10.1' }).text, / 10,10$/)
   for (const amount of ['-1', '1,001', '0', '1.000,00'])
     assert.throws(() => draft({ ...example, amount }))
 })
-test('Mercantil deja la clave temporal fuera de la app y rechaza fracciones', () => {
-  const fields = { ...example, sender: 'Mercantil', owner: 'V00000000', account: 'CC1' }
+test('Banco Aliado C valida cuenta de ejemplo y rechaza fracciones', () => {
+  const fields = {
+    ...example,
+    sender: 'Banco Aliado C (ejemplo)',
+    owner: 'V00000000',
+    account: 'CC1',
+  }
   assert.deepEqual(draft(fields), {
-    to: '24024',
-    text: 'Tpago V00000000 CC1 0134 04141234567 V10123456 300',
+    simulated: true,
+    to: 'SIM-03',
+    text: 'PAGO V00000000 CC1 0001 04000000001 V10123456 300',
   })
   assert.throws(() => draft({ ...fields, amount: '10,50' }))
 })

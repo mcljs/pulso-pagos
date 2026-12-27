@@ -196,7 +196,7 @@ function backStep(step: Screen['step']): 'qr' | 'home' | 'shop' | 'client' {
 }
 
 export function Vales() {
-  const { installed, online } = useWallet()
+  const { offlineLabel, online } = useWallet()
   const [book, setBook] = useState<v.Book>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -390,7 +390,7 @@ export function Vales() {
         )}
         <span className="network">
           <WifiOff />
-          {!installed ? 'Preparando caché…' : online ? 'Lista sin internet' : 'Sin conexión'}
+          {online ? offlineLabel : 'Sin conexión'}
         </span>
       </div>
       <div key={step} className={step === 'home' ? 'creditBody' : 'panel creditBody'}>

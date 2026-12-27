@@ -1,36 +1,18 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 
-// Catálogo de bancos venezolanos (códigos SUDEBAN) y directorio de Llaves Pulso
-// inspirado en llaves interoperables tipo Bre-B, con enmascaramiento de titular y portabilidad.
+// Catálogo ilustrativo de entidades aliadas de ejemplo y directorio experimental de Llaves Pulso.
+// Ninguna entidad aquí listada representa afiliación bancaria real.
 
-export const VENEZUELAN_BANKS = [
-  { code: '0102', name: 'Banco de Venezuela', short: 'BDV', sms: '2661' },
-  { code: '0104', name: 'Venezolano de Crédito', short: 'BVC', sms: null },
-  { code: '0105', name: 'Mercantil Banco', short: 'Mercantil', sms: '24024' },
-  { code: '0108', name: 'BBVA Provincial', short: 'Provincial', sms: null },
-  { code: '0114', name: 'Bancaribe', short: 'Bancaribe', sms: null },
-  { code: '0115', name: 'Banco Exterior', short: 'Exterior', sms: null },
-  { code: '0128', name: 'Banco Caroní', short: 'Caroní', sms: null },
-  { code: '0134', name: 'Banesco', short: 'Banesco', sms: '2846' },
-  { code: '0137', name: 'Banco Sofitasa', short: 'Sofitasa', sms: null },
-  { code: '0138', name: 'Banco Plaza', short: 'Plaza', sms: null },
-  { code: '0146', name: 'Bangente', short: 'Bangente', sms: null },
-  { code: '0151', name: 'BFC Banco Fondo Común', short: 'BFC', sms: null },
-  { code: '0156', name: '100% Banco', short: '100% Banco', sms: null },
-  { code: '0157', name: 'DelSur', short: 'DelSur', sms: null },
-  { code: '0163', name: 'Banco del Tesoro', short: 'Tesoro', sms: null },
-  { code: '0166', name: 'Banco Agrícola de Venezuela', short: 'BAV', sms: null },
-  { code: '0168', name: 'Bancrecer', short: 'Bancrecer', sms: null },
-  { code: '0169', name: 'R4 Banco Microfinanciero', short: 'R4', sms: null },
-  { code: '0171', name: 'Banco Activo', short: 'Activo', sms: null },
-  { code: '0172', name: 'Bancamiga', short: 'Bancamiga', sms: null },
-  { code: '0174', name: 'Banplus', short: 'Banplus', sms: null },
-  { code: '0175', name: 'Banco Digital de los Trabajadores', short: 'BDT', sms: null },
-  { code: '0177', name: 'BANFANB', short: 'BANFANB', sms: null },
-  { code: '0191', name: 'Banco Nacional de Crédito', short: 'BNC', sms: null },
+export const EXAMPLE_BANKS = [
+  { code: '0001', name: 'Banco Aliado A (ejemplo)', short: 'Aliado A', sms: 'SIM-01' },
+  { code: '0002', name: 'Banco Aliado B (ejemplo)', short: 'Aliado B', sms: 'SIM-02' },
+  { code: '0003', name: 'Banco Aliado C (ejemplo)', short: 'Aliado C', sms: 'SIM-03' },
+  { code: '0004', name: 'Entidad Financiera D (ejemplo)', short: 'Entidad D', sms: null },
 ]
 
-const bankIndex = new Map(VENEZUELAN_BANKS.map((b) => [b.code, b]))
+export const VENEZUELAN_BANKS = EXAMPLE_BANKS
+
+const bankIndex = new Map(EXAMPLE_BANKS.map((b) => [b.code, b]))
 
 export function findBank(code) {
   return bankIndex.get(String(code ?? '').trim()) ?? null
@@ -38,7 +20,7 @@ export function findBank(code) {
 
 export function normalizeKey(raw) {
   const clean = String(raw ?? '').trim().toLowerCase()
-  if (!clean) throw new Error('Indica una llave Pulso (alias, teléfono, documento o correo).')
+  if (!clean) throw new Error('Indica una llave Pulso de ejemplo (alias, teléfono de prueba o correo).')
   if (clean.startsWith('@')) {
     if (!/^@[a-z0-9._-]{3,24}$/.test(clean)) {
       throw new Error('El alias debe tener entre 3 y 24 caracteres alfanuméricos después de @.')
@@ -52,7 +34,7 @@ export function normalizeKey(raw) {
     return { key: clean, type: 'email' }
   }
   throw new Error(
-    'Formato de llave no reconocido. Usa @alias, teléfono (04141234567), documento (V12345678) o correo.',
+    'Formato de llave no reconocido. Usa @alias, teléfono de ejemplo (04000000000), documento (V00000000) o correo.',
   )
 }
 
@@ -78,57 +60,46 @@ export function maskDocument(documentType, documentId) {
 
 const initialEntries = [
   {
-    key: '@cafeavila',
+    key: '@cafe-ejemplo',
     type: 'alias',
-    holder: 'Café Ávila C.A.',
-    bankCode: '0102',
-    phone: '04141234567',
+    holder: 'Café Ávila (Ejemplo)',
+    bankCode: '0001',
+    phone: '04000000001',
     documentType: 'J',
-    documentId: '401234567',
-    channels: ['qr_offline', 'audio_ggwave', 'pago_movil_sms'],
+    documentId: '000000001',
+    channels: ['qr_offline', 'audio_ggwave', 'sms_simulado'],
     portabilityCount: 0,
-    updatedAt: '2026-12-19T12:00:00.000Z',
+    updatedAt: '2026-12-27T00:00:00.000Z',
   },
   {
-    key: '@areperacentral',
+    key: '@comercio-demo',
     type: 'alias',
-    holder: 'Arepera Central Caracas',
-    bankCode: '0134',
-    phone: '04241987654',
+    holder: 'Comercio Demo Central',
+    bankCode: '0002',
+    phone: '04000000002',
     documentType: 'J',
-    documentId: '309876543',
-    channels: ['qr_offline', 'audio_ggwave', 'pago_movil_sms'],
+    documentId: '000000002',
+    channels: ['qr_offline', 'audio_ggwave', 'sms_simulado'],
     portabilityCount: 1,
-    updatedAt: '2026-12-19T12:00:00.000Z',
+    updatedAt: '2026-12-27T00:00:00.000Z',
   },
   {
-    key: '@farmaciabolivar',
+    key: '@abasto-ejemplo',
     type: 'alias',
-    holder: 'Farmacia Bolívar C.A.',
-    bankCode: '0105',
-    phone: '04127654321',
+    holder: 'Abasto Piloto Ejemplo',
+    bankCode: '0003',
+    phone: '04000000003',
     documentType: 'J',
-    documentId: '501122334',
-    channels: ['qr_offline', 'audio_ggwave', 'pago_movil_sms'],
+    documentId: '000000003',
+    channels: ['qr_offline', 'audio_ggwave', 'sms_simulado'],
     portabilityCount: 0,
-    updatedAt: '2026-12-19T12:00:00.000Z',
-  },
-  {
-    key: '04141234567',
-    type: 'phone',
-    holder: 'María Elena Rodríguez',
-    bankCode: '0191',
-    phone: '04141234567',
-    documentType: 'V',
-    documentId: '18452910',
-    channels: ['qr_offline', 'audio_ggwave', 'pago_movil_sms'],
-    portabilityCount: 0,
-    updatedAt: '2026-12-19T12:00:00.000Z',
+    updatedAt: '2026-12-27T00:00:00.000Z',
   },
 ]
 
 const DIRECTORY_FILE = '.data/directory.json'
-const persistLocally = () => !process.env.VERCEL && process.env.PULSO_TEST !== '1' && !process.env.NODE_TEST_CONTEXT
+const persistLocally = () =>
+  !process.env.VERCEL && process.env.PULSO_TEST !== '1' && !process.env.NODE_TEST_CONTEXT
 
 function loadDirectory() {
   const map = new Map(initialEntries.map((entry) => [entry.key, { ...entry }]))
@@ -137,7 +108,7 @@ function loadDirectory() {
       const saved = JSON.parse(readFileSync(DIRECTORY_FILE, 'utf8'))
       if (Array.isArray(saved)) {
         for (const item of saved) {
-          if (item?.key && item?.bankCode) map.set(item.key, item)
+          if (item?.key && findBank(item.bankCode)) map.set(item.key, item)
         }
       }
     } catch {
@@ -151,7 +122,9 @@ function saveDirectory(map) {
   if (!persistLocally()) return
   try {
     mkdirSync('.data', { recursive: true })
-    writeFileSync(DIRECTORY_FILE + '.next', JSON.stringify([...map.values()], null, 2), { mode: 0o600 })
+    writeFileSync(DIRECTORY_FILE + '.next', JSON.stringify([...map.values()], null, 2), {
+      mode: 0o600,
+    })
     renameSync(DIRECTORY_FILE + '.next', DIRECTORY_FILE)
   } catch {
     // Ignore read-only filesystem errors.
@@ -178,7 +151,7 @@ export function publicView(entry, { includeRouting = false } = {}) {
     portabilityCount: entry.portabilityCount,
     updatedAt: entry.updatedAt,
     verifiedDirectory: true,
-    sandboxNotice: 'Directorio demostrativo de Llaves Pulso (sin custodia ni débito real).',
+    sandboxNotice: 'Directorio experimental de demostración con datos sintéticos. Sin dinero real.',
   }
   if (!includeRouting) return base
   return {
@@ -213,19 +186,19 @@ export function listKeys() {
 export function registerOrPortKey({ key: rawKey, holder, bankCode, phone, documentType, documentId }) {
   const { key, type } = normalizeKey(rawKey)
   const bank = findBank(bankCode)
-  if (!bank) throw new Error('Código de banco venezolano inválido. Consulta pulso_list_banks.')
+  if (!bank) throw new Error('Código de banco de ejemplo inválido. Consulta pulso_list_banks.')
   const cleanHolder = String(holder ?? '').trim()
   if (!/^[\p{L}\p{M}\d .&'_-]{2,40}$/u.test(cleanHolder)) {
     throw new Error('El nombre del titular debe tener entre 2 y 40 caracteres válidos.')
   }
   const cleanPhone = String(phone ?? '').replace(/[\s-]/g, '')
   if (!/^04\d{9}$/.test(cleanPhone)) {
-    throw new Error('El teléfono debe tener 11 dígitos y comenzar por 04.')
+    throw new Error('El teléfono de ejemplo debe tener 11 dígitos y comenzar por 04.')
   }
   const cleanDocType = String(documentType ?? '').trim().toUpperCase()
   const cleanDocId = String(documentId ?? '').replace(/\D/g, '')
   if (!['V', 'E', 'J'].includes(cleanDocType) || !/^\d{5,10}$/.test(cleanDocId)) {
-    throw new Error('Documento inválido. Usa V, E o J y entre 5 y 10 dígitos.')
+    throw new Error('Documento de ejemplo inválido. Usa V, E o J y entre 5 y 10 dígitos.')
   }
 
   const prev = directory.get(key)
@@ -238,7 +211,7 @@ export function registerOrPortKey({ key: rawKey, holder, bankCode, phone, docume
     phone: cleanPhone,
     documentType: cleanDocType,
     documentId: cleanDocId,
-    channels: ['qr_offline', 'audio_ggwave', 'pago_movil_sms'],
+    channels: ['qr_offline', 'audio_ggwave', 'sms_simulado'],
     portabilityCount: prev ? prev.portabilityCount + (ported ? 1 : 0) : 0,
     updatedAt: new Date().toISOString(),
   }

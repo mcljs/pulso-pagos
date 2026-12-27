@@ -121,7 +121,7 @@ export function ValesHome({
         {action('Soy comercio', { step: 'shop' }, <Store />, false)}
         <Link className="btn outline" to="/vales/bancos">
           <Landmark />
-          Pago Móvil y prueba bancaria
+          Conexión con banco aliado (simulación)
         </Link>
         <button className="textBtn tryCredit" onClick={() => go({ step: 'demo' })}>
           Ensayar en este equipo <ArrowRight />

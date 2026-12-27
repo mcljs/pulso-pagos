@@ -1,7 +1,12 @@
 {
   "framework": "vite",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/prueba", "destination": "/index.html" }],
+  "rewrites": [
+    {
+      "source": "/((?!api/|presentacion/|assets/|sw\\.js|workbox-|manifest\\.webmanifest|registerSW\\.js|pulso-mic\\.js|icon|apple-touch-icon|ggwave-LICENSE\\.txt).*)",
+      "destination": "/index.html"
+    }
+  ],
   "functions": {
     "api/bank.js": { "includeFiles": ".data/deploy-key.json" },
     "api/mcp.js": { "includeFiles": ".data/deploy-key.json" }

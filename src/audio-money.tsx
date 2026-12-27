@@ -5,9 +5,9 @@ import {
   AudioLines,
   Store,
   Wallet,
-  MessageSquareText,
   WifiOff,
   ShieldCheck,
+  Check,
 } from 'lucide-react'
 import { draft } from '../packages/shared/sms.js'
 import { bs, money, date } from './format'
@@ -31,7 +31,7 @@ function Summary({ text }: { text: string }) {
   const { bank: id, phone, documentType, documentId, amount } = bank.validate(text)
   return (
     <div className="creditBalance">
-      <span>Por pagar desde Banesco</span>
+      <span>Simulación de pago diferido · Tu banco</span>
       <strong>{bs(money(amount))}</strong>
       <h3>
         {bank.banks[id]} · {id}
@@ -52,9 +52,13 @@ function Merchant() {
   if (!peer)
     return (
       <>
+        <p className="warn" role="note">
+          <b>Esto es una simulación.</b> No se enviará ningún SMS ni se moverá dinero real.
+        </p>
         <h2>Recibir enlace del cliente</h2>
         <p>
-          Acerca los teléfonos. Toca Escuchar enlace y pídele al cliente que emita su sonido de enlace.
+          Acerca los teléfonos. Toca Escuchar enlace y pídele al cliente que emita su sonido de
+          enlace.
         </p>
         <AudioControl
           label="Escuchar enlace"
@@ -65,20 +69,26 @@ function Merchant() {
   if (charge)
     return (
       <>
-        <h2>Emitir el cobro</h2>
+        <h2>Emitir el cobro cifrado</h2>
         <Summary text={text} />
-        <p>Espera a que el cliente toque Escuchar cobro. Emite los tonos y compara el nuevo código.</p>
+        <p>
+          Espera a que el cliente toque Escuchar cobro. Emite los tonos y compara el nuevo código.
+        </p>
         <AudioControl label="Emitir cobro" data={charge.packet} />
         <Compare code={charge.code} />
         <p className="warn">
-          Pendiente de pago. El sonido solo entrega la solicitud. Comprueba el abono en tu banco antes
-          de dar la compra por pagada.
+          Simulación pendiente de pago. El sonido solo entrega la solicitud cifrada; no mueve
+          fondos reales.
         </p>
       </>
     )
   return (
     <>
-      <h2>Datos para recibir el pago</h2>
+      <p className="warn" role="note">
+        <b>Esto es una simulación.</b> Usa datos de ejemplo. No se enviará ningún SMS ni se moverá
+        dinero real.
+      </p>
+      <h2>Datos de ejemplo para recibir el cobro</h2>
       <Compare code={peer.code} />
       <form
         autoComplete="off"
@@ -91,7 +101,7 @@ function Merchant() {
           const get = (name: string) => String(fields.get(name) ?? '').trim()
           try {
             const { text } = draft({
-              sender: 'Banesco',
+              sender: 'Banco Aliado A (ejemplo)',
               bank: get('bank'),
               phone: get('phone'),
               documentType: get('type'),
@@ -111,7 +121,7 @@ function Merchant() {
         }}
       >
         <label>
-          Banco receptor
+          Banco receptor (ejemplo ilustrativo)
           <select name="bank">
             {Object.entries(bank.banks).map(([code, name]) => (
               <option key={code} value={code}>
@@ -121,8 +131,14 @@ function Merchant() {
           </select>
         </label>
         <label>
-          Teléfono afiliado
-          <input name="phone" required inputMode="numeric" maxLength={11} placeholder="04XXXXXXXXX" />
+          Teléfono de ejemplo
+          <input
+            name="phone"
+            required
+            inputMode="numeric"
+            maxLength={11}
+            placeholder="04000000000"
+          />
         </label>
         <div className="identity">
           <label>
@@ -134,17 +150,18 @@ function Merchant() {
             </select>
           </label>
           <label>
-            Cédula o RIF
-            <input name="id" required inputMode="numeric" maxLength={10} />
+            Documento de ejemplo
+            <input name="id" required inputMode="numeric" maxLength={10} placeholder="00000000" />
           </label>
         </div>
         <label>
-          Monto en Bs
-          <input name="amount" required inputMode="decimal" placeholder="0,00" />
+          Monto en Bs (prueba)
+          <input name="amount" required inputMode="decimal" placeholder="125,00" />
         </label>
         <label className="confirm">
           <input type="checkbox" required />
-          El código coincide con el del cliente y quiero compartir mis datos de cobro con ese equipo.
+          El código coincide con el del cliente y quiero transmitir este cobro de ejemplo por
+          sonido.
         </label>
         {error && (
           <p className="error" role="alert">
@@ -174,6 +191,9 @@ function Buyer({ saved }: { saved: (request: bank.Request) => void }) {
   if (!req)
     return (
       <>
+        <p className="warn" role="note">
+          <b>Esto es una simulación.</b> No se enviará ningún SMS ni se moverá dinero real.
+        </p>
         <h2>Enlazar con la caja</h2>
         <p>1. Cuando el comercio esté escuchando, emite el enlace y comparen el código.</p>
         <AudioControl label="Emitir enlace" data={pair.packet} />
@@ -191,12 +211,16 @@ function Buyer({ saved }: { saved: (request: bank.Request) => void }) {
       <Summary text={req.text} />
       <Compare code={req.code} />
       <label className="confirm">
-        <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-        Verifiqué el código, el beneficiario y el monto con el comercio.
+        <input
+          type="checkbox"
+          checked={confirmed}
+          onChange={(e) => setConfirmed(e.target.checked)}
+        />
+        Verifiqué el código, el destinatario de ejemplo y el monto con el comercio.
       </label>
       <p className="smallPrint">
-        Se guardan los datos del cobro solo en este dispositivo hasta que elimines la solicitud. El
-        banco todavía no recibió el pago.
+        Se guarda esta solicitud de prueba solo en este dispositivo hasta que la elimines. No se
+        mueve dinero real.
       </p>
       {error && (
         <p role="alert" className="error">
@@ -215,7 +239,7 @@ function Buyer({ saved }: { saved: (request: bank.Request) => void }) {
           }
         }}
       >
-        Guardar para pagar con señal
+        Guardar solicitud simulada
       </button>
     </>
   )
@@ -223,12 +247,11 @@ function Buyer({ saved }: { saved: (request: bank.Request) => void }) {
 function Pending({ req, refresh }: { req: bank.Request; refresh: () => Promise<void> }) {
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
-  const [ready, setReady] = useState(false)
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
+  const [simulated, setSimulated] = useState(false)
   const execute = async (action: 'open' | 'clear') => {
     try {
       await bank.changeRequest(req, action)
-      setReady(action === 'open')
+      setSimulated(action === 'open')
       setConfirm(false)
       await refresh()
     } catch (e) {
@@ -237,54 +260,45 @@ function Pending({ req, refresh }: { req: bank.Request; refresh: () => Promise<v
   }
   return (
     <>
-      <h2>{req.opened && !ready ? 'Comprueba tu banco' : 'Pago pendiente'}</h2>
+      <h2>{req.opened && !simulated ? 'Simulación ya registrada' : 'Solicitud diferida guardada'}</h2>
       <Summary text={req.text} />
       <p>
         Recibido el {date(req.at)} · {req.code}
       </p>
-      {req.opened && !ready ? (
-        <p className="warn">
-          Ya se preparó este SMS. Pulso desconoce si lo enviaste. Revisa Mensajes y tus movimientos
-          antes de pagar otra vez. Si no hay débito, comprueba también si el SMS sigue pendiente de
-          envío.
+      <p className="warn" role="note">
+        <b>Esto es una simulación.</b> No se enviará ningún SMS ni se moverá dinero real.
+      </p>
+      {req.opened && !simulated ? (
+        <p className="hint">
+          <Check />
+          Esta solicitud de ejemplo ya pasó por su confirmación simulada de un solo uso.
+        </p>
+      ) : simulated ? (
+        <p className="hint" role="status">
+          <Check />
+          Simulación confirmada localmente. En un piloto con un banco aliado, aquí el usuario
+          autorizaría el pago en el canal oficial de su banco al recuperar señal.
         </p>
       ) : (
         <>
-          <p className="warn">
-            Usa la línea afiliada a Banesco con señal celular. Enviar el SMS al 2846 mueve dinero si el
-            banco lo aprueba y puede generar cargos. Evita pagar dos veces.
-          </p>
           <div className="preview">
-            <b>SMS al 2846</b>
+            <b>Vista previa de orden simulada (SIM-01)</b>
             <code>{req.text}</code>
           </div>
-          {ready ? (
-            <a
-              className="btn primary"
-              href={'sms:2846' + (ios ? '&' : '?') + 'body=' + encodeURIComponent(req.text)}
-              onClick={() => setReady(false)}
-            >
-              <MessageSquareText />
-              Abrir Mensajes
-            </a>
-          ) : (
-            <>
-              <label className="confirm">
-                <input
-                  type="checkbox"
-                  checked={confirm}
-                  onChange={(e) => setConfirm(e.target.checked)}
-                />
-                Tengo señal, revisé el destino y esta compra sigue sin pagar.
-              </label>
-              <button disabled={!confirm} className="btn primary" onClick={() => execute('open')}>
-                Preparar SMS real
-              </button>
-            </>
-          )}
+          <label className="confirm">
+            <input
+              type="checkbox"
+              checked={confirm}
+              onChange={(e) => setConfirm(e.target.checked)}
+            />
+            Entiendo que esto es una simulación y revisé el monto y el código de comparación.
+          </label>
+          <button disabled={!confirm} className="btn primary" onClick={() => execute('open')}>
+            <ShieldCheck />
+            Simular confirmación (sin envío real)
+          </button>
           <p className="smallPrint">
-            Tú decides si lo envías en Mensajes. Si falta el texto, cópialo del borrador. Solo el banco
-            confirma el resultado.
+            En la demo pública ningún botón abre Mensajes ni dispara órdenes bancarias reales.
           </p>
         </>
       )}
@@ -295,7 +309,7 @@ function Pending({ req, refresh }: { req: bank.Request; refresh: () => Promise<v
       )}
       <details>
         <summary>Eliminar solicitud local</summary>
-        <p>Eliminarla no cancela un SMS ni una transferencia. Conserva el registro del banco.</p>
+        <p>Borra esta solicitud de ejemplo del almacenamiento de este dispositivo.</p>
         <button className="btn outline" onClick={() => execute('clear')}>
           Eliminar de este equipo
         </button>
@@ -319,30 +333,35 @@ function SoundHome({
     <div className="creditBody">
       <section className="creditHero">
         <span>
-          <AudioLines /> Pulso · Banesco
+          <AudioLines /> Pulso · Simulación por sonido
         </span>
         <h1>Cobrar por sonido</h1>
         <p>
-          Recibe el cobro en modo avión. Cuando haya señal celular, revisa y envía el Pago Móvil por
-          SMS.
+          Recibe un cobro cifrado por ondas de sonido en modo avión y guárdalo para simular la
+          confirmación al recuperar señal.
         </p>
         <div className="waveform" aria-hidden="true">
           {Array.from({ length: 58 }, (_, i) => (
             <i
               key={i}
-              style={{ height: 15 + Math.abs(Math.sin(i * 0.66) * Math.cos(i * 0.14)) * 85 + '%' }}
+              style={{
+                height: 15 + Math.abs(Math.sin(i * 0.66) * Math.cos(i * 0.14)) * 85 + '%',
+              }}
             />
           ))}
         </div>
       </section>
+      <p className="warn" role="note">
+        <b>Esto es una simulación.</b> No se enviará ningún SMS ni se moverá dinero real.
+      </p>
       <section className="panel creditBody">
         {loadError ? (
           <p className="error">
-            No se pudo abrir el registro local. Revisa tus movimientos antes de continuar.
+            No se pudo abrir el registro local. Recarga la aplicación antes de continuar.
           </p>
         ) : req ? (
           <button className="btn primary" onClick={() => setStep('pending')}>
-            {req.opened ? 'Revisar SMS preparado' : 'Retomar pago pendiente'}
+            {req.opened ? 'Revisar simulación registrada' : 'Retomar solicitud pendiente'}
           </button>
         ) : (
           <button className="btn primary" disabled={!loaded} onClick={() => setStep('buyer')}>
@@ -355,26 +374,27 @@ function SoundHome({
           Soy comercio
         </button>
         <p className="smallPrint">
-          Usa dos equipos cercanos, sin auriculares y con volumen moderado. El micrófono se activa al
-          tocar Escuchar durante un máximo de 30 segundos. El audio se procesa aquí.
+          Usa dos equipos cercanos, sin auriculares y con volumen moderado. El micrófono se activa
+          al tocar Escuchar durante un máximo de 30 segundos. El audio se procesa localmente en el
+          dispositivo.
         </p>
       </section>
       <details>
         <summary>Probar altavoz y micrófono en este equipo</summary>
         <p>
-          Desconecta los auriculares. La prueba emite tonos breves e intenta leerlos con el micrófono.
-          No incluye datos bancarios ni genera un cobro.
+          Desconecta los auriculares. La prueba emite tonos breves e intenta leerlos con el
+          micrófono. No incluye datos bancarios ni genera un cobro.
         </p>
         <AudioControl diagnostic label="Iniciar prueba de sonido" />
       </details>
       <Link className="btn outline" to="/vales">
-        Pagar con saldo prepago sin señal <AudioLines />
+        Pagar con vale prepago sin señal <AudioLines />
       </Link>
     </div>
   )
 }
 export function AudioMoney() {
-  const { online, installed } = useWallet()
+  const { online, offlineLabel } = useWallet()
   const [step, setStep] = useState<SoundStep>('home')
   const [req, setReq] = useState<bank.Request>()
   const [loadError, setLoadError] = useState(false)
@@ -415,7 +435,7 @@ export function AudioMoney() {
         )}
         <span className="network">
           <WifiOff />
-          {!installed ? 'Preparando caché…' : online ? 'Lista sin internet' : 'Sin conexión'}
+          {online ? offlineLabel : 'Sin conexión'}
         </span>
       </div>
       {step === 'home' ? (

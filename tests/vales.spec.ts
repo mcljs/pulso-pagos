@@ -112,15 +112,19 @@ test('vale con dos dispositivos sin red, saldo persistido y autorización de un 
   expect(requests).toEqual([])
   await Promise.all([a.close(), b.close()])
 })
-test('ensayo individual sin red y sin contaminar los vales', async ({ page }) => {
+test('ensayo individual sin red, sin QR residual al cierre y sin contaminar los vales', async ({
+  page,
+}) => {
   await start(page)
   await click(page, 'Ensayar en este equipo')
-  await click(page, 'Registrar Bs 100,00')
-  await page.getByLabel('Precio de la compra').fill('28,50')
+  await click(page, 'Registrar Bs 500,00')
+  await page.getByLabel('Precio de la compra').fill('125,00')
   await click(page, 'Generar cobro')
   await click(page, 'Firmar como cliente')
   await click(page, 'Verificar como comercio')
-  await expect(page.locator('.creditBalance strong')).toHaveText('Bs 71,50')
+  await expect(page.locator('.creditBalance strong')).toHaveText('Bs 375,00')
+  await expect(page.locator('canvas')).toHaveCount(0)
+  await expect(page.getByText(/Pago verificado en caja/)).toBeVisible()
   await click(page, 'Volver')
   await click(page, 'Soy comercio')
   await expect(page.locator('.account')).toHaveCount(0)
@@ -213,7 +217,7 @@ test('referencia bancaria manual en una sola caja, sin conexión y sin duplicar 
     if (first) await shop.getByLabel('Nombre del comercio').fill('Ensayo')
     await shop.getByLabel('Monto a sumar').fill('10')
     await shop.getByLabel('Medio del anticipo').selectOption('pm')
-    await shop.getByLabel('Banco receptor').selectOption('Banco de Venezuela')
+    await shop.getByLabel('Banco receptor').selectOption('Banco Aliado A (ejemplo)')
     await shop.getByLabel('Referencia completa').fill(ref)
     await shop.getByRole('checkbox').check()
     await click(shop, 'Registrar anticipo')
@@ -233,46 +237,18 @@ test('referencia bancaria manual en una sola caja, sin conexión y sin duplicar 
   await Promise.all([buyer, shop].map((p) => p.context().close()))
 })
 
-test('prueba de ViPPO separada de los vales, conserva el resultado sin red', async ({ page }) => {
-  const live = process.env.PULSO_LIVE_SANDBOX === '1'
-  if (!live)
-    await page.route('**/api/vippo', async (route) => {
-      expect(route.request().postData()).toBeNull()
-      await route.fulfill({
-        json: {
-          sandbox: true,
-          at: Date.now(),
-          catalog: {
-            http: 200,
-            code: 0,
-            count: 3,
-            banks: ['0102', '0105', '0134'],
-            directory: [
-              ['0102', 'Banco de Venezuela'],
-              ['0105', 'Mercantil'],
-              ['0134', 'Banesco'],
-            ],
-          },
-          bdv: { http: 200, code: 0, count: 0 },
-          banesco: { http: 200, code: -57 },
-        },
-      })
-    })
+test('simulador de banco aliado separado de los vales conserva el resultado sin red', async ({
+  page,
+}) => {
   await page.goto('/#/vales')
   await expect(page.getByText('Lista sin internet', { exact: true })).toBeVisible()
-  await page.getByRole('link', { name: 'Pago Móvil y prueba bancaria' }).click()
-  await click(page, 'Consultar ViPPO')
-  await expect(page.getByText(/Referencia de prueba no encontrada/)).toBeVisible({ timeout: 22000 })
-  await expect(page.getByText(/entidades · Banco de Venezuela/)).toBeVisible()
-  await expect(page.getByText(/Código -57/)).toBeVisible()
+  await page.getByRole('link', { name: 'Conexión con banco aliado (simulación)' }).click()
+  await click(page, 'Probar servidor de prueba')
+  await expect(page.getByText(/Resultado del ensayo/)).toBeVisible({ timeout: 15000 })
   await page.context().setOffline(true)
   await page.reload()
-  await expect(page.getByText(/Referencia de prueba no encontrada/)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Consultar ViPPO' })).toBeDisabled()
-  await page.getByText('Ver todos los bancos').click()
-  await page.getByLabel('Buscar banco').fill('0134')
-  await expect(page.locator('details .line')).toHaveCount(1)
-  await expect(page.locator('details .line')).toContainText(/Banesco/i)
+  await expect(page.getByText(/Resultado del ensayo/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Probar servidor de prueba' })).toBeDisabled()
   await page.getByRole('link', { name: 'Volver a vales' }).click()
   await click(page, 'Soy comercio')
   await expect(page.locator('.account')).toHaveCount(0)

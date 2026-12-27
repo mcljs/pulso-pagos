@@ -1,129 +1,68 @@
 import { useState } from 'react'
-import { ArrowLeft, Landmark, MessageSquareText, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Landmark, MessageSquareText, RefreshCw, ShieldCheck } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Sms } from './sms'
-import { useWallet } from './wallet'
-import { date } from './format'
+import { post, useWallet } from './wallet'
+import { bs, date } from './format'
 
-type Result = {
-  code: number | null
-  http?: number
-  count?: number
-  banks?: string[]
-  directory?: [string, string][]
+interface SimReport {
+  at: number
+  outcomes: string[]
+  blocked: boolean
+  claims: number
+  fund: number
 }
-type Report = { sandbox: true; at: number; catalog: Result; bdv: Result; banesco: Result }
-const names: Record<string, string> = {
-  '0102': 'Banco de Venezuela',
-  '0105': 'Mercantil',
-  '0134': 'Banesco',
-}
-const storageKey = 'pulso-vippo-report-v1'
-function previousReport(): Report | undefined {
+
+const DEMO_BANKS: [string, string][] = [
+  ['0001', 'Banco Aliado A (ejemplo ilustrativo)'],
+  ['0002', 'Banco Aliado B (ejemplo ilustrativo)'],
+  ['0003', 'Banco Aliado C (ejemplo ilustrativo)'],
+  ['0004', 'Entidad Financiera D (ejemplo ilustrativo)'],
+]
+
+const storageKey = 'pulso-sim-bank-report-v1'
+
+function previousReport(): SimReport | undefined {
   try {
     const data = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
-    if (data?.sandbox && data.catalog && data.bdv && data.banesco) return data
+    if (data && Array.isArray(data.outcomes) && typeof data.at === 'number') return data
   } catch {
-    /* The offline copy is optional. */
+    // Offline cached report is optional.
   }
 }
-function outcome(r: Result) {
-  return r.code === null ? 'Sin respuesta válida' : 'HTTP ' + r.http + ' · Código ' + r.code
-}
-function Directory({ entries }: { entries: [string, string][] }) {
-  const [filter, setFilter] = useState('')
-  const normalize = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-  const filtered = entries.filter(([code, name]) =>
-    normalize(code + ' ' + name).includes(normalize(filter.trim())),
-  )
-  return (
-    <details>
-      <summary>Ver todos los bancos</summary>
-      <p>Este catálogo de prueba no acredita que cada banco admita reservas o cobros en Pulso.</p>
-      <input
-        type="search"
-        aria-label="Buscar banco"
-        placeholder="Nombre o código"
-        value={filter}
-        onChange={(e) => setFilter(e.target.value)}
-      />
-      {filtered.map(([code, name]) => (
-        <div key={code} className="line">
-          <span>{code}</span>
-          <strong>{name}</strong>
-        </div>
-      ))}
-      {!filtered.length && <p role="status">Sin coincidencias.</p>}
-    </details>
-  )
-}
-function Results({ report }: { report: Report }) {
-  const { catalog, bdv, banesco } = report
-  return (
-    <section className="account" aria-live="polite">
-      <p className="smallPrint">Última consulta · {date(report.at)} · Datos de prueba</p>
-      <h3>Catálogo de bancos</h3>
-      <p>
-        {catalog.code === 0
-          ? catalog.count + ' entidades · ' + catalog.banks?.map((id) => names[id]).join(', ')
-          : 'Catálogo no disponible'}
-      </p>
-      <p className="smallPrint">{outcome(catalog)}</p>
-      {catalog.directory && <Directory entries={catalog.directory} />}
-      <h3>Banco de Venezuela · Cuentas</h3>
-      <p>
-        {bdv.code === 0
-          ? 'Cuentas afiliadas al comercio de prueba · ' + bdv.count
-          : 'No se obtuvo el número de cuentas.'}
-      </p>
-      <p className="smallPrint">{outcome(bdv)}</p>
-      <h3>Banesco · Pago Móvil de Bs 10,00</h3>
-      <p className="warn">
-        {banesco.code === -57
-          ? 'Referencia de prueba no encontrada.'
-          : banesco.code === -56
-            ? 'Referencia ya validada.'
-            : banesco.code === 0
-              ? 'Coincidencia de prueba.'
-              : 'Sin confirmación de pago.'}{' '}
-        No se acreditó saldo.
-      </p>
-      <p className="smallPrint">{outcome(banesco)} · Referencia ficticia terminada en 1234</p>
-    </section>
-  )
-}
+
 export function BankLink() {
   const { online } = useWallet()
-  const [report, setReport] = useState(previousReport)
+  const [report, setReport] = useState<SimReport | undefined>(previousReport)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [sms, setSms] = useState(false)
-  async function consult() {
+
+  async function runBankCheck() {
     setBusy(true)
     setError('')
     try {
-      const res = await fetch('/api/vippo', {
-        method: 'POST',
-        headers: { 'X-Pulso-Test': 'vippo' },
-        cache: 'no-store',
-        signal: AbortSignal.timeout(20000),
-      })
-      const data = await res.json()
-      if (!res.ok || data.sandbox !== true || !data.catalog || !data.bdv || !data.banesco) throw Error()
-      setReport(data)
+      const result = await post({ scenario: true })
+      const saved: SimReport = {
+        at: Date.now(),
+        outcomes: result.outcomes,
+        blocked: Boolean(result.blocked),
+        claims: result.claims,
+        fund: result.fund,
+      }
+      setReport(saved)
       try {
-        localStorage.setItem(storageKey, JSON.stringify(data))
+        localStorage.setItem(storageKey, JSON.stringify(saved))
       } catch {
-        setError('No se pudo guardar una copia de la consulta.')
+        // Ignore storage quota issues.
       }
     } catch {
-      setError(
-        'ViPPO no respondió. No se acreditó saldo. Si hay una consulta anterior, se muestra con su fecha.',
-      )
+      setError('El banco de prueba no respondió. Si hay una verificación previa, se muestra abajo.')
     } finally {
       setBusy(false)
     }
   }
+
   return (
     <div className="credit">
       <div className="creditTop">
@@ -139,28 +78,30 @@ export function BankLink() {
       <div className="creditBody">
         <div className="creditHero">
           <span>
-            <Landmark /> Pulso · Pago Móvil
+            <Landmark /> Pulso · Integración de piloto
           </span>
-          <h1>Recarga antes de salir</h1>
+          <h1>Conexión con banco aliado</h1>
           <p>
-            El comercio comprueba el ingreso cuando tiene conexión. Luego puedes usar el vale sin señal
-            en esa caja.
+            En esta demostración toda la liquidación ocurre contra un banco simulado. En un piloto,
+            esta capa se conecta al banco aliado que custodia el saldo.
           </p>
         </div>
+
         <section className="panel creditBody">
-          <span className="mode ensayo">ViPPO · Entorno de pruebas</span>
-          <h2>Probar conexión bancaria</h2>
+          <span className="mode ensayo">Simulación bancaria · Sin dinero real</span>
+          <h2>Probar servidor emisor de prueba</h2>
           <p>
-            Consulta el catálogo, las cuentas de prueba del BDV y una referencia ficticia de Banesco. No
-            se envían datos tuyos ni se mueve dinero.
+            Ejecuta un ensayo aislado contra el servidor de prueba para comprobar firma, liquidación
+            y detección de doble gasto. No envía datos personales ni consulta bancos reales.
           </p>
-          <button className="btn primary" onClick={consult} disabled={busy || !online}>
+          <button className="btn primary" onClick={runBankCheck} disabled={busy || !online}>
             <RefreshCw />
-            {busy ? 'Consultando…' : 'Consultar ViPPO'}
+            {busy ? 'Probando…' : 'Probar servidor de prueba'}
           </button>
           {!online && (
             <p className="hint">
-              Sin red solo puedes consultar el último resultado guardado y usar vales existentes.
+              Sin conexión puedes revisar el último resultado guardado y seguir usando vales
+              existentes.
             </p>
           )}
           {error && (
@@ -168,18 +109,45 @@ export function BankLink() {
               {error}
             </p>
           )}
-          {report && <Results report={report} />}
+          {report && (
+            <section className="account" aria-live="polite">
+              <p className="smallPrint">Última prueba · {date(report.at)} · Datos de ensayo</p>
+              <h3>
+                <ShieldCheck /> Resultado del ensayo
+              </h3>
+              <p>
+                Liquidación simulada: {report.outcomes.join(' / ')} · Billetera de prueba{' '}
+                {report.blocked ? 'bloqueada tras exceso' : 'activa'}.
+              </p>
+              <p className="smallPrint">
+                Cobertura de prueba: {bs(report.claims)} · Fondo restante: {bs(report.fund)}
+              </p>
+            </section>
+          )}
+          <details>
+            <summary>Entidades de ejemplo para piloto</summary>
+            <p className="smallPrint">
+              Nombres ilustrativos sin afiliación real. En un piloto cada entidad se conecta por su
+              propio adaptador autorizado.
+            </p>
+            {DEMO_BANKS.map(([code, name]) => (
+              <div key={code} className="line">
+                <span>{code}</span>
+                <strong>{name}</strong>
+              </div>
+            ))}
+          </details>
         </section>
+
         <section className="panel creditBody">
-          <h2>Anticipo por Pago Móvil</h2>
+          <h2>Simulación de respaldo por SMS</h2>
           <p>
-            Si ya pagaste, evita repetir la operación. El comercio debe verificar el abono en su cuenta
-            y guardar la referencia en{' '}
-            <b>Soy comercio → Registrar saldo → Anticipo recibido → Pago Móvil</b>.
+            Muestra cómo se estructuraría un borrador de respaldo si hay señal celular sin datos. No
+            envía SMS ni mueve dinero real.
           </p>
           <button className="btn outline" onClick={() => setSms(!sms)} aria-expanded={sms}>
             <MessageSquareText />
-            {sms ? 'Cerrar borrador' : 'Preparar SMS bancario real'}
+            {sms ? 'Cerrar simulación SMS' : 'Abrir simulación de respaldo SMS'}
           </button>
           {sms && <Sms />}
         </section>

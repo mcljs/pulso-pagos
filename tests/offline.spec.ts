@@ -5,7 +5,9 @@ async function start(page: Page) {
   await page.goto('/')
   if (await page.evaluate(() => navigator.onLine)) {
     await button(page, 'Reservar saldo').click()
-    await button(page, 'Autorizar reserva').click()
+    await button(page, 'Bs 2.000').click()
+    await button(page, 'Autorizar reserva de Bs 2.000,00').click()
+    await button(page, 'Confirmar reserva de Bs 2.000,00').click()
   }
   await expect(page.getByText('Lista sin internet', { exact: true })).toBeVisible({ timeout: 12000 })
   await expect(page.locator('.total')).toHaveText(/2[.]000,00/)
@@ -88,27 +90,35 @@ test('ensayo en un equipo, pausa, historial y panel bancario', async ({ page }) 
   await button(page, 'Simular doble gasto').click()
   await expect(page.getByText(/bloqueó la billetera/)).toBeVisible()
 })
-test('borrador SMS sin red y sin enviar datos al servidor', async ({ page }) => {
+test('simulación SMS sin red, sin enlaces reales y sin enviar datos al servidor', async ({
+  page,
+}) => {
   await start(page)
   await page.context().setOffline(true)
   const requests: string[] = []
   page.on('request', (r) => requests.push(r.url()))
   await button(page, 'Sin conexión').click()
-  await button(page, 'Preparar Pago Móvil por SMS').click()
-  await page.getByLabel('Código del banco').fill('0134')
-  await page.getByLabel('Teléfono del beneficiario').fill('04141234567')
-  await page.getByLabel('Cédula o RIF').fill('10123456')
-  await page.getByLabel('Monto en bolívares').fill('300')
-  await button(page, 'Revisar borrador').click()
-  await expect(page.locator('code')).toHaveText('0134 04141234567 V 10123456 300,00')
-  await expect(page.getByRole('link', { name: 'Abrir Mensajes' })).toHaveAttribute(
-    'href',
-    'sms:2846?body=0134%2004141234567%20V%2010123456%20300%2C00',
-  )
+  await button(page, 'Simular respaldo por SMS').click()
+  await expect(page.getByText(/Esto es una simulación/)).toBeVisible()
+  await page.getByLabel('Código del banco de destino (ejemplo)').fill('0001')
+  await page.getByLabel('Teléfono de prueba').fill('04000000001')
+  await page.getByLabel('Cédula o RIF de ejemplo').fill('10123456')
+  await page.getByLabel('Monto en bolívares (prueba)').fill('300')
+  await button(page, 'Revisar borrador simulado').click()
+  await expect(page.locator('code')).toHaveText('0001 04000000001 V 10123456 300,00')
+  await expect(page.locator('a[href^="sms:"]')).toHaveCount(0)
+  await button(page, 'Simular confirmación (sin envío real)').click()
+  await expect(page.getByText('Simulación completada')).toBeVisible()
   expect(requests).toEqual([])
   await button(page, 'Cerrar').click()
   await page.goto('/#/prueba')
   await expect(page.getByText('Prueba local superada')).toBeVisible()
+  await page.goto('/#/ruta-que-no-existe')
+  await expect(page.getByText('Esta ruta no existe en Pulso')).toBeVisible()
+  await page.goto('/#/terminos')
+  await expect(page.getByText('Términos y alcance')).toBeVisible()
+  await page.goto('/#/privacidad')
+  await expect(page.getByText('Política de privacidad')).toBeVisible()
 })
 test('lector de cámara con vídeo sintético y cierre de pistas', async ({ page }) => {
   await start(page)
@@ -139,23 +149,24 @@ test('lector de cámara con vídeo sintético y cierre de pistas', async ({ page
   await expect(page.locator('body')).toHaveAttribute('data-stopped', 'yes')
 })
 
-test('reserva explícita, respuesta perdida y recuperación sin repetir la retención', async ({
+test('reserva explícita con confirmación, respuesta perdida y recuperación sin repetir la retención', async ({
   page,
 }) => {
   await page.goto('/')
   await expect(button(page, 'Reservar saldo')).toBeEnabled()
   await expect(button(page, 'Pagar')).toBeDisabled()
   await button(page, 'Reservar saldo').click()
-  await page.getByLabel('Monto a reservar').fill('2100')
+  await page.getByLabel('Monto exacto a reservar').fill('2100')
   await expect(button(page, 'Autorizar reserva')).toBeDisabled()
-  await page.getByLabel('Monto a reservar').fill('400,50')
+  await page.getByLabel('Monto exacto a reservar').fill('400,50')
   await page.route('**/api/bank', async (route) => {
     if (!route.request().postDataJSON().reserve) return route.continue()
     const res = await route.fetch()
     expect(res.ok()).toBeTruthy()
     await route.abort()
   })
-  await button(page, 'Autorizar reserva').click()
+  await button(page, 'Autorizar reserva de Bs 400,50').click()
+  await button(page, 'Confirmar reserva de Bs 400,50').click()
   await expect(page.getByRole('dialog')).toContainText('No se confirmó la reserva')
   await button(page, 'Cerrar').click()
   await page.unroute('**/api/bank')

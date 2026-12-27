@@ -1,32 +1,34 @@
 import { useState } from 'react'
-import { ArrowRight, RotateCcw, ShieldCheck } from 'lucide-react'
+import { ArrowRight, CheckCheck, RotateCcw, ShieldCheck } from 'lucide-react'
 import * as v from './credit'
 import { bs, money } from './format'
 import { Code } from './qr'
 
 type Session = { shop: v.Book; client: v.Book; message: unknown; step: number }
 const titles = [
-  'Registra el saldo',
+  'Registra el saldo de ensayo',
   'Crea el cobro',
   'Autoriza la compra',
   'Verifica en caja',
-  'Compra de ensayo',
+  'Pago verificado sin señal',
 ]
 const actions = [
-  'Registrar Bs 100,00',
+  'Registrar Bs 500,00',
   'Generar cobro',
   'Firmar como cliente',
   'Verificar como comercio',
   'Repetir ensayo',
 ]
+
 export function Rehearsal() {
   const [session, setSession] = useState<Session>()
-  const [amount, setAmount] = useState('35,00')
+  const [amount, setAmount] = useState('125,00')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const step = session?.step ?? 0
   const current = session?.shop.sales[0]?.note
   const order = session?.shop.order
+
   async function advance() {
     setBusy(true)
     setError('')
@@ -34,7 +36,7 @@ export function Rehearsal() {
       if (!session) {
         const [shop, client] = await Promise.all([v.freshBook(), v.freshBook()])
         const buyer = await v.readCard(JSON.stringify(v.card(client)))
-        const note = await v.deposit(shop, buyer, 'Café del Parque', 10000, 'ensayo')
+        const note = await v.deposit(shop, buyer, 'Café Ávila', 50000, 'ensayo')
         v.register(shop, note)
         v.saveNote(client, await v.receiveNote(client, JSON.stringify(note)))
         setSession({ shop, client, message: note, step: 1 })
@@ -55,26 +57,29 @@ export function Rehearsal() {
         const receipt = v.closeOrder(shop, entry)
         v.saveNote(client, await v.receiveNote(client, JSON.stringify(receipt)))
         setSession({ shop, client, message: receipt, step: 4 })
-      } else setSession(undefined)
+      } else {
+        setSession(undefined)
+      }
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setBusy(false)
     }
   }
+
   return (
     <>
       <span className="mode ensayo">Ensayo en un equipo · {step + 1} de 5</span>
       <h2>{titles[step]}</h2>
       {step === 0 && (
         <p>
-          El Café del Parque reconoce Bs 100,00 de saldo de prueba. Este ensayo usa dos claves distintas
-          y pasa los códigos entre los roles en esta pantalla. Puedes apagar la red ahora.
+          Café Ávila registra Bs 500,00 de saldo de ensayo. Este recorrido usa dos claves distintas
+          en tu dispositivo y funciona incluso en modo avión.
         </p>
       )}
       {current && (
         <div className="creditBalance">
-          <span>Café del Parque · Saldo del vale</span>
+          <span>Café Ávila · Saldo del vale (ensayo)</span>
           <strong>{bs(current.balance)}</strong>
           {order && (
             <span>
@@ -89,13 +94,28 @@ export function Rehearsal() {
           <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </label>
       )}
-      {step === 2 && <p>El cliente comprueba el monto y la firma del comercio.</p>}
-      {step === 3 && <p>La caja debe verificar la autorización antes de descontar el saldo.</p>}
+      {step === 2 && <p>El cliente comprueba el monto y la firma del comercio antes de firmar.</p>}
+      {step === 3 && <p>La caja verifica la autorización localmente antes de descontar el saldo.</p>}
       {step === 4 && current && (
-        <p className="hint">
-          <ShieldCheck />
-          Compra de {bs(-current.delta)} descontada. El cliente verificó el recibo firmado.
-        </p>
+        <div className="rehearsalDone" role="status">
+          <p className="hint">
+            <CheckCheck />
+            <b>Pago verificado en caja.</b> Se descontaron {bs(-current.delta)} y el cliente guardó
+            su recibo firmado localmente.
+          </p>
+          <div className="line">
+            <span>Referencia local</span>
+            <strong>{v.shortId(current.nonce)}</strong>
+          </div>
+          <div className="line">
+            <span>Saldo restante</span>
+            <strong>{bs(current.balance)}</strong>
+          </div>
+          <p className="smallPrint">
+            Próximo paso: repite el ensayo con otro monto o prueba el recorrido completo entre dos
+            teléfonos desconectados desde «Soy cliente» y «Soy comercio».
+          </p>
+        </div>
       )}
       {error && (
         <p role="alert" className="error">
@@ -106,9 +126,10 @@ export function Rehearsal() {
         {actions[step]}
         {step === 4 ? <RotateCcw /> : <ArrowRight />}
       </button>
-      {session && <Code data={session.message} />}
+      {session && step < 4 && <Code data={session.message} />}
       <p className="smallPrint">
-        Sin dinero real. Las claves y el saldo de este ensayo se descartan al salir.
+        <ShieldCheck /> Simulación local sin dinero real. Las claves y el saldo de ensayo se
+        descartan al salir.
       </p>
     </>
   )

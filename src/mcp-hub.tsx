@@ -46,69 +46,61 @@ interface Preset {
 
 const PRESETS: Preset[] = [
   {
-    title: 'Resolver @cafeavila',
-    subtitle: 'Llave Pulso → titular enmascarado y BDV',
+    title: 'Resolver @cafe-ejemplo',
+    subtitle: 'Llave de prueba → titular enmascarado y Banco Aliado A',
     tool: 'pulso_resolve_key',
-    args: { key: '@cafeavila' },
+    args: { key: '@cafe-ejemplo' },
   },
   {
-    title: 'Portar @areperacentral',
-    subtitle: 'Portabilidad de llave hacia Mercantil (0105)',
+    title: 'Portar @comercio-demo',
+    subtitle: 'Simula portabilidad hacia Banco Aliado C (0003)',
     tool: 'pulso_register_key',
     args: {
-      key: '@areperacentral',
-      holder: 'Arepera Central Caracas',
-      bankCode: '0105',
-      phone: '04241987654',
+      key: '@comercio-demo',
+      holder: 'Comercio Demo Central',
+      bankCode: '0003',
+      phone: '04000000002',
       documentType: 'J',
-      documentId: '309876543',
+      documentId: '000000002',
     },
   },
   {
     title: 'Crear cobro C1 (Bs 125)',
     subtitle: 'Intención offline QR/sonido válida 15 min',
     tool: 'pulso_create_charge_intent',
-    args: { merchantKey: '@cafeavila', merchantName: 'Café Ávila', amountBs: 125 },
+    args: { merchantKey: '@cafe-ejemplo', merchantName: 'Café Ávila', amountBs: 125 },
   },
   {
-    title: 'Tasa oficial BCV (USD/EUR)',
-    subtitle: 'Tipo de cambio oficial en vivo y conversión $10 → Bs',
-    tool: 'pulso_bcv_rate',
-    args: { amount: 10, currency: 'USD' },
-  },
-  {
-    title: 'SMS BDV 2661 desde @cafeavila',
-    subtitle: 'Resuelve llave → borrador PagomóvilBDV sin OTP',
+    title: 'Simular borrador SMS',
+    subtitle: 'Vista previa ilustrativa (no envía SMS real)',
     tool: 'pulso_prepare_sms_draft',
-    args: { sender: 'Banco de Venezuela', recipientKey: '@cafeavila', amount: '125,00' },
-  },
-  {
-    title: 'SMS Banesco 2846 (@cafeavila)',
-    subtitle: 'Resuelve llave → SMS al 2846 sin OTP',
-    tool: 'pulso_prepare_sms_draft',
-    args: { sender: 'Banesco', recipientKey: '@cafeavila', amount: '125,00' },
+    args: {
+      sender: 'Banco Aliado A (ejemplo)',
+      recipientKey: '@cafe-ejemplo',
+      amount: '125,00',
+    },
   },
   {
     title: 'Simular doble gasto',
-    subtitle: 'Firma ECDSA real + bloqueo + fondo de garantía',
+    subtitle: 'Firma ECDSA real + bloqueo + fondo de prueba',
     tool: 'pulso_simulate_double_spend',
     args: {},
   },
   {
-    title: 'Sandbox ViPPO en vivo',
-    subtitle: 'Consulta catálogo real y validación bancaria',
-    tool: 'pulso_validate_vippo_sandbox',
-    args: {},
-  },
-  {
-    title: 'Listar 24 bancos VE',
-    subtitle: 'Códigos SUDEBAN y canales SMS activos',
+    title: 'Listar entidades de ejemplo',
+    subtitle: 'Bancos aliados ilustrativos (sin afiliación real)',
     tool: 'pulso_list_banks',
     args: {},
   },
   {
+    title: 'Calcular límite de prueba',
+    subtitle: 'Riesgo y comisión simulada según historial',
+    tool: 'pulso_calculate_risk_limit',
+    args: { settledCount: 5, blocked: false },
+  },
+  {
     title: 'Política Zero-Trust',
-    subtitle: 'Human-in-the-Loop y marco BCV / SUDEBAN',
+    subtitle: 'Alcance experimental y autorización humana',
     tool: 'pulso_security_policy',
     args: {},
   },
@@ -166,7 +158,7 @@ function ensureCatalog() {
     .catch(() => {
       snapshot = {
         catalog: null,
-        loadError: 'Conéctate a internet para consultar el servidor MCP en vivo.',
+        loadError: 'Conéctate a internet para consultar esta interfaz experimental.',
       }
       emit()
     })
@@ -193,29 +185,8 @@ function ConfigCard({ endpoint }: { endpoint: string }) {
 
   const snippet =
     mode === 'http'
-      ? JSON.stringify(
-          {
-            mcpServers: {
-              pulso: {
-                url: endpoint,
-              },
-            },
-          },
-          null,
-          2,
-        )
-      : JSON.stringify(
-          {
-            mcpServers: {
-              pulso: {
-                command: 'node',
-                args: ['mcp/server.js'],
-              },
-            },
-          },
-          null,
-          2,
-        )
+      ? JSON.stringify({ mcpServers: { pulso: { url: endpoint } } }, null, 2)
+      : JSON.stringify({ mcpServers: { pulso: { command: 'node', args: ['mcp/server.js'] } } }, null, 2)
 
   async function copyConfig() {
     try {
@@ -223,7 +194,7 @@ function ConfigCard({ endpoint }: { endpoint: string }) {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1800)
     } catch {
-      // Ignore clipboard failures in restricted contexts.
+      // Ignore clipboard failures.
     }
   }
 
@@ -231,24 +202,24 @@ function ConfigCard({ endpoint }: { endpoint: string }) {
     <section className="panel mcpCard">
       <h2>
         <Terminal />
-        Conectar desde tu agente IA
+        Integración técnica (experimental)
       </h2>
       <p>
-        Compatible con Claude Desktop, Cursor, Windsurf, VS Code y clientes MCP estándar (JSON-RPC
-        2.0).
+        Configuración de referencia para conectar herramientas externas compatibles con MCP
+        (JSON-RPC 2.0) usando datos de prueba.
       </p>
       <div className="mcpTabs">
         <button aria-pressed={mode === 'http'} onClick={() => setMode('http')}>
-          HTTP remoto (Vercel)
+          HTTP remoto
         </button>
         <button aria-pressed={mode === 'stdio'} onClick={() => setMode('stdio')}>
-          STDIO local (Node 24)
+          STDIO local
         </button>
       </div>
       <pre className="mcpCode">{snippet}</pre>
       <button className="btn outline" onClick={() => void copyConfig()}>
         {copied ? <Check /> : <Copy />}
-        {copied ? 'Configuración copiada' : 'Copiar JSON de configuración'}
+        {copied ? 'Configuración copiada' : 'Copiar configuración JSON'}
       </button>
     </section>
   )
@@ -260,14 +231,14 @@ function CatalogCard({ catalog }: { catalog: CatalogState | null }) {
     <section className="panel mcpCard">
       <h2>
         <Wrench />
-        Capacidades expuestas
+        Capacidades experimentales
       </h2>
       <div className="mcpTabs">
         <button aria-pressed={tab === 'tools'} onClick={() => setTab('tools')}>
-          Tools ({catalog?.tools.length ?? 11})
+          Tools ({catalog?.tools.length ?? 9})
         </button>
         <button aria-pressed={tab === 'resources'} onClick={() => setTab('resources')}>
-          Resources ({catalog?.resources.length ?? 5})
+          Resources ({catalog?.resources.length ?? 4})
         </button>
         <button aria-pressed={tab === 'prompts'} onClick={() => setTab('prompts')}>
           Prompts ({catalog?.prompts.length ?? 3})
@@ -303,7 +274,7 @@ function CatalogCard({ catalog }: { catalog: CatalogState | null }) {
 export function McpHub() {
   const endpoint = `${window.location.origin}/api/mcp`
   const { catalog, loadError } = useMcpCatalog()
-  const [keyInput, setKeyInput] = useState('@cafeavila')
+  const [keyInput, setKeyInput] = useState('@cafe-ejemplo')
   const [busy, setBusy] = useState(false)
   const [copiedUrl, setCopiedUrl] = useState(false)
   const [callError, setCallError] = useState('')
@@ -340,7 +311,7 @@ export function McpHub() {
       setCopiedUrl(true)
       window.setTimeout(() => setCopiedUrl(false), 1800)
     } catch {
-      // Ignore clipboard failures in restricted contexts.
+      // Ignore clipboard failures.
     }
   }
 
@@ -349,33 +320,39 @@ export function McpHub() {
       <div className="creditTop">
         <Link to="/" className="textBtn">
           <ArrowLeft />
-          Pulso
+          Volver a Pulso
         </Link>
         <span className="network">
           <ShieldCheck />
-          MCP {catalog?.protocolVersion ?? '2025-03-26'} · Zero-Trust
+          Línea futura / experimental
         </span>
       </div>
 
       <section className="mcpHero">
         <span className="mcpHeroTag">
           <Cpu />
-          Model Context Protocol · Finanzas agénticas
+          Línea futura / experimental · MCP
         </span>
-        <h1>Pulso MCP para Venezuela</h1>
+        <h1>Interoperabilidad con asistentes (experimental)</h1>
         <p>
-          Conecta asistentes de IA, bots comerciales y sistemas de caja con Llaves Pulso (estilo
-          Bre-B con titular enmascarado y portabilidad), cobros offline ECDSA P-256, borradores SMS
-          y validación bancaria ViPPO, sin permitir débitos autónomos.
+          Esta sección está fuera del flujo principal de pagos sin internet. Explora cómo cajas o
+          asistentes podrían consultar llaves ilustrativas y verificar firmas de prueba sin
+          ejecutar débitos ni mover dinero real.
         </p>
         <div className="mcpEndpoint">
           <code>{endpoint}</code>
           <button className="mcpCopyBtn" onClick={() => void copyEndpoint()}>
             {copiedUrl ? <Check /> : <Copy />}
-            {copiedUrl ? 'Copiado' : 'Copiar URL MCP'}
+            {copiedUrl ? 'Copiado' : 'Copiar endpoint'}
           </button>
         </div>
       </section>
+
+      <p className="warn" role="note">
+        <b>Sección experimental con datos sintéticos.</b> Ningún banco, alias o número aquí mostrado
+        corresponde a una persona o entidad real. Requiere conexión a internet para las consultas al
+        servidor.
+      </p>
 
       {error && (
         <p className="error" role="alert">
@@ -386,7 +363,7 @@ export function McpHub() {
       <section className="panel mcpCard">
         <h2>
           <KeyRound />
-          Probar herramientas MCP en vivo
+          Probar herramientas de ejemplo
         </h2>
         <form
           className="mcpSearch"
@@ -396,14 +373,14 @@ export function McpHub() {
           }}
         >
           <input
-            aria-label="Llave Pulso"
+            aria-label="Llave de ejemplo"
             value={keyInput}
             onChange={(e) => setKeyInput(e.target.value)}
-            placeholder="Ej. @cafeavila, @farmaciabolivar o 04141234567"
+            placeholder="Ej. @cafe-ejemplo o @comercio-demo"
           />
           <button className="btn primary" type="submit" disabled={busy || !keyInput.trim()}>
             <Play />
-            Resolver llave
+            Resolver ejemplo
           </button>
         </form>
 
@@ -425,17 +402,19 @@ export function McpHub() {
           <>
             {output.charge && (
               <div className="mcpQrBox">
-                <strong>QR real generado por MCP (escanéalo con la app Pulso)</strong>
+                <strong>QR de cobro de prueba (escanéalo en la billetera Pulso)</strong>
                 <Code data={output.charge} />
               </div>
             )}
-            <div className="mcpConsole" role="status">
-              <div className="mcpConsoleHead">
-                <span>JSON-RPC 2.0 · {output.label}</span>
+            <details open className="mcpConsole" role="status">
+              <summary className="mcpConsoleHead">
+                <span>Respuesta técnica · {output.label}</span>
                 <span>{output.ms} ms</span>
-              </div>
-              <pre>{JSON.stringify({ request: output.request, response: output.response }, null, 2)}</pre>
-            </div>
+              </summary>
+              <pre>
+                {JSON.stringify({ request: output.request, response: output.response }, null, 2)}
+              </pre>
+            </details>
           </>
         )}
       </section>

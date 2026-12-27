@@ -19,7 +19,6 @@ import {
   ChevronRight,
   CircleHelp,
   Clock3,
-  Cpu,
   Eye,
   EyeOff,
   FlaskConical,
@@ -48,7 +47,7 @@ import { Vales } from './vales'
 import { Diagnostic } from './diagnostic'
 import { InstallBanner } from './install-pwa'
 import { McpHub } from './mcp-hub'
-import { formatUsdEquiv, useBcvRate } from './bcv'
+import { NotFoundPage, PrivacyPage, TermsPage } from './legal'
 
 function useNow(stepMs = 30000) {
   const [now, setNow] = useState(() => Date.now())
@@ -178,20 +177,18 @@ function ReservationStatus({ active, now }: { active: boolean; now: number }) {
 }
 function BalanceCard({ now }: { now: number }) {
   const { current: w } = useWallet()
-  const bcv = useBcvRate()
   const [hide, setHide] = useState(false)
   const open = useOpen()
   const bal = w ? balance(w) : 0
   const active = bal > 0
   const EyeIcon = hide ? EyeOff : Eye
   const [whole, fraction] = (w?.report ? bs(bal) : 'Bs —').split(',')
-  const equiv = !hide && w?.report ? formatUsdEquiv(bal, bcv) : ''
   return (
     <>
       <section className="balance">
         <Waves />
         <div className="balanceLabel">
-          Saldo sin conexión
+          Saldo sin conexión (prueba)
           <button aria-label={hide ? 'Mostrar saldo' : 'Ocultar saldo'} onClick={() => setHide(!hide)}>
             <EyeIcon />
           </button>
@@ -206,11 +203,6 @@ function BalanceCard({ now }: { now: number }) {
             </>
           )}
         </div>
-        {equiv && (
-          <div className="bcvEquiv">
-            {equiv} · 1 USD = Bs {bcv!.usd.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-        )}
         <ReservationStatus active={active} now={now} />
       </section>
       <div className="actions">
@@ -239,30 +231,42 @@ function BalanceCard({ now }: { now: number }) {
     </>
   )
 }
+function describeSync(
+  installed: boolean,
+  hasReport: boolean,
+  active: boolean,
+  offlineState: string,
+  offlineLabel: string,
+) {
+  if (installed && hasReport) return active ? 'Lista sin internet' : 'Lista para cobrar'
+  if (installed) return 'Lista sin internet'
+  return offlineState === 'checking' ? 'Preparando modo sin internet…' : offlineLabel
+}
+
+function describeSyncAction(loading: boolean, count: number, lastSync?: number) {
+  if (loading) return 'Sincronizando…'
+  if (count) return count + ' por liquidar'
+  return lastSync ? 'Sincronizado ' + time(lastSync) : 'Sincronizar'
+}
+
 function SyncBar({ active }: { active: boolean }) {
-  const { current: w, online, paused, installed, loading } = useWallet()
+  const { current: w, online, paused, installed, offlineState, offlineLabel, loading } = useWallet()
   const open = useOpen()
-  const ready = installed && !!w?.report
-  const readyText = active ? 'Lista sin internet' : 'Lista para cobrar'
   const count = w ? new Set(pending(w).map((e) => e.payment[1][1])).size : 0
+  const statusText = describeSync(installed, !!w?.report, active, offlineState, offlineLabel)
+  const actionText = describeSyncAction(loading, count, w?.lastSync)
   return (
     <div className="sync">
       <button onClick={() => open({ kind: installed ? 'network' : 'help' })}>
-        <span className={ready ? 'dot' : 'dot wait'} />
-        {ready ? readyText : 'Preparando modo sin internet'}
+        <span className={installed ? 'dot' : 'dot wait'} />
+        {statusText}
       </button>
       <button
         disabled={loading}
         onClick={() => (!online || paused ? open({ kind: 'network' }) : synchronize())}
       >
         <RefreshCw className={loading ? 'spin' : ''} />
-        {loading
-          ? 'Sincronizando…'
-          : count
-            ? count + ' por liquidar'
-            : w?.lastSync
-              ? 'Sincronizado ' + time(w.lastSync)
-              : 'Sincronizar'}
+        {actionText}
       </button>
     </div>
   )
@@ -412,13 +416,10 @@ function Home() {
       <Title name="Mi billetera" />
       <InstallBanner />
       <Link className="valeLink acoustic" to="/sonido">
-        <AudioLines /> Pago Móvil diferido por sonido <ArrowRight />
+        <AudioLines /> Cobro diferido por sonido (simulación) <ArrowRight />
       </Link>
       <Link className="valeLink" to="/vales">
         <QrCode /> Pagar sin señal · Vale prepago <ArrowRight />
-      </Link>
-      <Link className="valeLink" to="/mcp">
-        <Cpu /> Pulso MCP · Llaves e IA bancaria <ArrowRight />
       </Link>
       <div className="grid">
         <div>
@@ -550,7 +551,10 @@ function App() {
     select: (s) =>
       s.location.pathname.startsWith('/vales') ||
       s.location.pathname === '/sonido' ||
-      s.location.pathname === '/mcp',
+      s.location.pathname === '/mcp' ||
+      s.location.pathname === '/terminos' ||
+      s.location.pathname === '/privacidad' ||
+      s.location.pathname === '/404',
   })
   if (credit)
     return (
@@ -600,12 +604,22 @@ function WalletApp() {
         <Outlet />
         <footer>
           <span>
-            <ShieldCheck /> Firmas verificadas en tu dispositivo
+            <ShieldCheck /> Simulación bancaria · Sin dinero real
           </span>
-          <a className="footerLink" href="/presentacion/">
-            Ver presentación
-          </a>
-          <span>Solo saldo de prueba · Sin dinero real</span>
+          <div className="footerLinks">
+            <Link className="footerLink" to="/terminos">
+              Términos
+            </Link>
+            <Link className="footerLink" to="/privacidad">
+              Privacidad
+            </Link>
+            <Link className="footerLink" to="/mcp">
+              Línea futura (MCP)
+            </Link>
+            <a className="footerLink" href="/presentacion/">
+              Presentación
+            </a>
+          </div>
         </footer>
       </main>
       {flow && <Modal key={flow.kind} flow={flow} open={setFlow} close={() => setFlow(null)} />}
@@ -613,8 +627,12 @@ function WalletApp() {
   )
 }
 
-if (location.pathname === '/prueba') history.replaceState(null, '', '/#/prueba')
-const root = createRootRoute({ component: App })
+if (location.pathname === '/prueba') {
+  history.replaceState(null, '', '/#/prueba')
+} else if (location.pathname !== '/' && location.pathname !== '/index.html') {
+  history.replaceState(null, '', '/#/404')
+}
+const root = createRootRoute({ component: App, notFoundComponent: NotFoundPage })
 const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/', component: Home }),
   createRoute({ getParentRoute: () => root, path: '/sonido', component: AudioMoney }),
@@ -624,8 +642,15 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/actividad', component: Activity }),
   createRoute({ getParentRoute: () => root, path: '/prueba', component: Diagnostic }),
   createRoute({ getParentRoute: () => root, path: '/banco', component: Bank }),
+  createRoute({ getParentRoute: () => root, path: '/terminos', component: TermsPage }),
+  createRoute({ getParentRoute: () => root, path: '/privacidad', component: PrivacyPage }),
+  createRoute({ getParentRoute: () => root, path: '/404', component: NotFoundPage }),
 ])
-const router = createRouter({ routeTree, history: createHashHistory() })
+const router = createRouter({
+  routeTree,
+  history: createHashHistory(),
+  defaultNotFoundComponent: NotFoundPage,
+})
 declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router
